@@ -13,9 +13,6 @@ import { renderSection3d, type Section3dRender } from "@/components/section3d-re
 import { sectionLegendMetrics } from "@/lib/section-room-legend";
 
 const cache = new Map<string, Section3dRender>();
-const STYLE_NAME: Record<ArchitecturalStyleId, string> = {
-  tosca: "Tosca", brown: "Coklat", blue: "Biru", bata: "Bata", mono: "Monokrom", lightorange: "Oranye Terang", monobiru: "Mono Biru",
-};
 const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet"];
 
 /** Tangga sketsa: bidang anak tangga & bordes denah (px) dari level asal ke level tujuan. */
@@ -220,12 +217,6 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
         {SECTION3D_LEGEND(palette).map((item) => <div key={item.text} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13, padding: "4px 0" }}>
           <span style={{ width: 22, height: 14, flex: "0 0 22px", background: item.fill, border: `1.5px solid ${item.stroke}` }} />{item.text}
         </div>)}
-        <div style={{ borderTop: "1px solid currentColor", opacity: 0.35, margin: "12px 0" }} />
-        <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-          Balok 40×70 cm pada as grid, balok tepi 20 cm.<br />
-          Bayangan matahari 45°.<br />
-          Style: {STYLE_NAME[style]} (mayoritas detail arsitektural).
-        </div>
         {roomLegend && <div data-section3d-room-legend="true" style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: "1 1 auto", marginTop: 14 }}>
           <div style={{ fontSize: 12, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.7, fontWeight: 600, marginBottom: 10, flexShrink: 0 }}>Legenda Ruang</div>
           {legendRooms.length === 0 ? (
