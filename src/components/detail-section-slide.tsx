@@ -20,10 +20,9 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     <text x={at - 6} y={(y(bottom) + y(top)) / 2} transform={`rotate(-90 ${at - 6} ${(y(bottom) + y(top)) / 2})`} textAnchor="middle" stroke="none" fontSize={font} fontWeight={600}>{label}</text>
   </g>;
   const gridY = y(data.minH) + 28;
-  const elevationMarker = (s: number, level: number, label: string, direction: "up" | "down", available: number) => {
-    const size = Math.min(font, Math.max(1, available / 9));
+  const elevationMarker = (s: number, level: number, label: string, direction: "up" | "down", size: number, dx = 0) => {
     const boxW = size * 8.5, boxH = size * 1.6;
-    const anchorX = x(s) - boxW / 2 - size, anchorY = y(level);
+    const anchorX = x(s) + dx - boxW / 2 - size, anchorY = y(level);
     const boxX = anchorX + size, boxY = direction === "up" ? anchorY + size * 2.7 : anchorY - size * 4.3;
     const edgeY = direction === "up" ? boxY : boxY + boxH;
     return <g stroke="var(--detail-dimension-ink)" strokeWidth={dimStroke} fill="var(--detail-dimension-ink)">
@@ -33,6 +32,44 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       <text x={boxX + boxW / 2} y={boxY + boxH / 2} dominantBaseline="central" textAnchor="middle" stroke="none" fontSize={size}>{label}</text>
     </g>;
   };
+  // Room name, FFL and AFF share one size: the smallest that fits every room.
+  const roomAvailable = (room: { s0: number; s1: number }) => (room.s1 - room.s0) * scale * 0.8;
+  const ceilingRoom = (dim: { s: number; base: number }) => data.rooms.find(room => room.base === dim.base && dim.s >= room.s0 && dim.s <= room.s1);
+  const labelCandidates = [
+    ...data.rooms.flatMap(room => [roomAvailable(room) / Math.max(1, room.name.length * 0.62), roomAvailable(room) / 9]),
+    ...data.ceilingDimensions.map(dim => { const room = ceilingRoom(dim); return room ? roomAvailable(room) / 9 : font; }),
+  ];
+  const labelSize = Math.max(font * 0.3, Math.min(font, ...labelCandidates));
+  type Rect = { x0: number; x1: number; y0: number; y1: number };
+  const placed: Rect[] = [];
+  const hits = (r: Rect) => placed.some(o => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0);
+  const markerRect = (s: number, level: number, direction: "up" | "down", dx: number): Rect => {
+    const boxW = labelSize * 8.5, cx = x(s) + dx, ay = y(level);
+    const y0 = direction === "up" ? ay : ay - labelSize * 4.3, y1 = direction === "up" ? ay + labelSize * 4.3 : ay;
+    return { x0: cx - boxW / 2 - labelSize * 1.7, x1: cx + boxW / 2, y0, y1 };
+  };
+  const roomLabels = data.rooms.map(room => {
+    const s = (room.s0 + room.s1) / 2;
+    const nameW = room.name.length * 0.62 * labelSize, nameY = y(room.base) - labelSize * 5.3;
+    let dy = 0;
+    for (let i = 0; i < 12; i++) {
+      const rects = [{ x0: x(s) - nameW / 2, x1: x(s) + nameW / 2, y0: nameY - labelSize + dy, y1: nameY + labelSize * 0.3 + dy }, markerRect(s, room.base, "down", 0)];
+      if (!rects.some(hits) || i === 11) { placed.push(...rects); break; }
+      dy -= labelSize * 1.4;
+    }
+    return { room, s, nameY: nameY + dy };
+  });
+  const ceilingLabels = data.ceilingDimensions.map(dim => {
+    const step = labelSize * 10.5;
+    const shifts = [0, step, -step, 2 * step, -2 * step, 3 * step, -3 * step];
+    let dx = 0;
+    for (const shift of shifts) { const r = markerRect(dim.s, dim.head, "up", shift); if (!hits(r)) { dx = shift; break; } }
+    placed.push(markerRect(dim.s, dim.head, "up", dx));
+    return { dim, dx };
+  });
+  // Paint order: other layers, then walls, then slabs and beams.
+  const layerRank = (kind: string) => ["slab", "floor", "beam", "concrete"].includes(kind) ? 2 : ["wall", "concept", "parapet", "column"].includes(kind) ? 1 : 0;
+  const orderedGroups = [...data.groups].sort((a, b) => layerRank(a.kind) - layerRank(b.kind));
   return <svg data-detail-section="true" aria-label={`Detail potongan ${cut.label ?? ""}`} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" className="detail-section-drawing">
     <defs>
       <pattern id={`${id}-wall`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V7 M3 0V7" stroke="var(--detail-opening-ink)" strokeWidth={0.3} /></pattern>
@@ -40,7 +77,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     </defs>
     <rect width={w} height={h} fill="var(--detail-opening-fill)" />
     <g data-section-visible-projection="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.00035} fill="none">{data.visibleLines.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
-    {data.groups.map(group => {
+    {orderedGroups.map(group => {
       const hatch = detailSectionHatch(group.kind);
       const fill = hatch ? `url(#${id}-${hatch})` : group.kind === "cladingFrame" || group.kind === "ceilingFrame" ? "var(--detail-opening-ink)" : "var(--detail-opening-fill)";
       return <path key={group.kind} data-section-material={group.kind} d={path(group.polygons)} fill={fill} fillRule="evenodd" stroke="var(--detail-opening-ink)" strokeWidth={span * (hatch ? 0.001 : 0.0005)} />;
@@ -58,19 +95,12 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       <text x={x(data.minS) + 8} y={y(floor.base) - 5} fontSize={font}>{floor.name}{floor.copies > 1 ? ` (${floor.copy + 1})` : ""}</text><text x={x(data.minS) + 8} y={y(floor.base) + font} fontSize={font}>FFL {formatSectionElevation(detailSectionElevation(floor.base, data.datum))}</text>
       {data.floors[i + 1] && verticalDimension(x(data.maxS) - 35, floor.base, data.floors[i + 1]?.base ?? floor.base, mm((data.floors[i + 1]?.base ?? floor.base) - floor.base))}
     </g>)}
-    {data.rooms.map(room => {
-      const available = (room.s1 - room.s0) * scale * 0.8;
-      const size = Math.min(font, available / Math.max(1, room.name.length * 0.62));
-      const s = (room.s0 + room.s1) / 2;
-      return <g key={room.key} data-section-room={room.name}>
-        <text x={x(s)} y={y(room.base) - Math.min(font, available / 9) * 5.3} textAnchor="middle" fontSize={size} fontWeight={600} fill="var(--detail-opening-ink)">{room.name}</text>
-        {elevationMarker(s, room.base, `FFL ${formatSectionElevation(room.ffl)}`, "down", available)}
-      </g>;
-    })}
-    {data.ceilingDimensions.map((dim, i) => {
-      const room = data.rooms.find(room => room.base === dim.base && dim.s >= room.s0 && dim.s <= room.s1);
-      const available = room ? (room.s1 - room.s0) * scale * 0.8 : font * 10;
-      return <g key={i} data-ceiling-dimension="true">{elevationMarker(dim.s, dim.head, `AFF ${formatSectionElevation(detailSectionElevation(dim.head, dim.base))}`, "up", available)}</g>;
-    })}
+    <g data-section-labels="true">
+    {roomLabels.map(({ room, s, nameY }) => <g key={room.key} data-section-room={room.name}>
+      <text x={x(s)} y={nameY} textAnchor="middle" fontSize={labelSize} fontWeight={600} fill="var(--detail-opening-ink)">{room.name}</text>
+      {elevationMarker(s, room.base, `FFL ${formatSectionElevation(room.ffl)}`, "down", labelSize)}
+    </g>)}
+    {ceilingLabels.map(({ dim, dx }, i) => <g key={i} data-ceiling-dimension="true">{elevationMarker(dim.s, dim.head, `AFF ${formatSectionElevation(detailSectionElevation(dim.head, dim.base))}`, "up", labelSize, dx)}</g>)}
+    </g>
   </svg>;
 }
