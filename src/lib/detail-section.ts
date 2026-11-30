@@ -37,7 +37,23 @@ export function detailSectionGridHits(grids: StructuralGrid[], cut: DetailSectio
   return hits.sort((a, b) => a.s - b.s).filter((hit, i, all) => i === 0 || Math.abs(hit.s - (all[i - 1]?.s ?? 0)) > 0.001);
 }
 
-export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut, ppm: number) {
+type DetailSectionResult = ReturnType<typeof computeDetailSection>;
+const sectionCache = new WeakMap<object, Map<string, DetailSectionResult>>();
+
+/** Cached per sketch object and cut, so slide switches, fullscreen and exports reuse results. */
+export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut, ppm: number): DetailSectionResult {
+  const key = `${ppm}|${cut.p1.x},${cut.p1.y}|${cut.p2.x},${cut.p2.y}`;
+  let perSketch = sectionCache.get(sketch);
+  if (!perSketch) { perSketch = new Map(); sectionCache.set(sketch, perSketch); }
+  const hit = perSketch.get(key);
+  if (hit !== undefined) return hit;
+  const result = computeDetailSection(sketch, cut, ppm);
+  if (perSketch.size > 32) perSketch.clear();
+  perSketch.set(key, result);
+  return result;
+}
+
+function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut, ppm: number) {
   const frame = section3dFrame(cut.p1, cut.p2, ppm);
   if (!frame) return null;
   const levels = (sketch.levels ?? []).map(lv => ({ ...lv, name: lv.name ?? lv.id }));
@@ -48,9 +64,20 @@ export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSecti
   const prisms: Detail3dPrism[] = [];
   const ceilingDimensions: Array<{ s: number; base: number; head: number }> = [];
   const rooms: Array<{ key: string; name: string; s0: number; s1: number; base: number; ffl: number }> = [];
+  // Typical copies share level geometry; build each (level, storey height) once and reuse it.
+  const levelCache = new Map<string, { input: ReturnType<typeof detail3dInputForSketch>; ceilings: Detail3dPrism[]; parts: Detail3dPrism[]; ceilingFaces: ReturnType<typeof sectionCutFaces> }>();
   floors.forEach((floor, index) => {
-    const input = detail3dInputForSketch(sketch, floor.levelId, ppm);
     const next = floors[index + 1];
+    const cacheKey = `${floor.levelId}|${next?.levelId ?? ""}|${next ? next.base - floor.base : ""}`;
+    let level = levelCache.get(cacheKey);
+    if (!level) {
+      const input = detail3dInputForSketch(sketch, floor.levelId, ppm);
+      const ceilings = next ? section3dCeilings(input.rooms, slabs.filter(s => s.levelId === next.levelId), ppm, next.base - floor.base) : [];
+      const parts = clipPrismsToSection([...buildLevelDetail3d(input, { capUnderUpper: true }).prisms, ...section3dBeams(slabs.filter(s => s.levelId === floor.levelId), grids, ppm), ...ceilings], frame);
+      level = { input, ceilings, parts, ceilingFaces: sectionCutFaces(clipPrismsToSection(ceilings.filter(p => p.kind === "ceiling"), frame), frame) };
+      levelCache.set(cacheKey, level);
+    }
+    const { input, parts } = level;
     for (const [roomIndex, room] of input.rooms.entries()) {
       if (room.points.length < 3 || /^(lahan|void)/i.test(room.name)) continue;
       const roomPrism: Detail3dPrism = { kind: "floor", outer: room.points.map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: 0, top: 0.01 };
@@ -60,9 +87,7 @@ export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSecti
         rooms.push({ key: `${floor.key}-${roomIndex}-${partIndex}`, name: room.name, s0, s1, base: floor.base, ffl: detailSectionElevation(floor.base, datum) });
       }
     }
-    const ceilings = next ? section3dCeilings(input.rooms, slabs.filter(s => s.levelId === next.levelId), ppm, next.base - floor.base) : [];
-    const parts = [...buildLevelDetail3d(input, { capUnderUpper: true }).prisms, ...section3dBeams(slabs.filter(s => s.levelId === floor.levelId), grids, ppm), ...ceilings];
-    for (const face of sectionCutFaces(clipPrismsToSection(ceilings.filter(p => p.kind === "ceiling"), frame), frame)) {
+    for (const face of level.ceilingFaces) {
       ceilingDimensions.push({ s: (face.s0 + face.s1) / 2, base: floor.base, head: floor.base + face.bottom });
     }
     for (const p of parts) {
@@ -70,7 +95,7 @@ export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSecti
       prisms.push({ ...p, bottom: p.bottom + floor.base, top: p.top + floor.base, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + floor.base, min: p.soffit.min + floor.base } } : {}) });
     }
   });
-  const clipped = clipPrismsToSection(prisms, frame);
+  const clipped = prisms; // already clipped per level
   const faces = sectionCutFaces(clipped, frame);
   const kinds = [...new Set(faces.map(f => f.kind))];
   const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));

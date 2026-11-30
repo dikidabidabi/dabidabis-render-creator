@@ -23,11 +23,28 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
       if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: prism.top } : { a: b, b: a, top: prism.top });
     });
   }
+  // Broadphase: bucket shields along s so each edge only tests nearby occluders.
+  let minS = Infinity, maxS = -Infinity;
+  for (const sh of shields) { minS = Math.min(minS, sh.a.s); maxS = Math.max(maxS, sh.b.s); }
+  const cellCount = Math.max(1, Math.min(4096, Math.ceil(Math.sqrt(shields.length) * 4)));
+  const cellSize = Math.max((maxS - minS) / cellCount, EPS);
+  const cellOf = (s: number) => Math.max(0, Math.min(cellCount - 1, Math.floor((s - minS) / cellSize)));
+  const cells: number[][] = Array.from({ length: shields.length ? cellCount : 0 }, () => []);
+  shields.forEach((sh, i) => { for (let c = cellOf(sh.a.s - EPS); c <= cellOf(sh.b.s + EPS); c++) cells[c]?.push(i); });
+  const stamp = new Int32Array(shields.length).fill(-1);
   const visible: SectionVisibleLine[] = [];
-  for (const edge of edges) {
+  for (const [edgeIndex, edge] of edges.entries()) {
     if (Math.hypot(edge.a.s - edge.b.s, edge.a.h - edge.b.h) < EPS) continue;
     const breaks = [0, 1];
-    const relevant = shields.filter(shield => shield.b.s >= Math.min(edge.a.s, edge.b.s) - EPS && shield.a.s <= Math.max(edge.a.s, edge.b.s) + EPS && shield.top >= Math.min(edge.a.h, edge.b.h) - EPS);
+    const candidates: Shield[] = [];
+    const e0 = Math.min(edge.a.s, edge.b.s), e1 = Math.max(edge.a.s, edge.b.s);
+    if (shields.length && e1 >= minS - EPS && e0 <= maxS + EPS) for (let c = cellOf(e0 - EPS); c <= cellOf(e1 + EPS); c++) for (const i of cells[c] ?? []) {
+      if (stamp[i] === edgeIndex) continue;
+      stamp[i] = edgeIndex;
+      const sh = shields[i];
+      if (sh) candidates.push(sh);
+    }
+    const relevant = candidates.filter(shield => shield.b.s >= Math.min(edge.a.s, edge.b.s) - EPS && shield.a.s <= Math.max(edge.a.s, edge.b.s) + EPS && shield.top >= Math.min(edge.a.h, edge.b.h) - EPS);
     const at = (t: number): Vertex => ({ s: lerp(edge.a.s, edge.b.s, t), h: lerp(edge.a.h, edge.b.h, t), d: lerp(edge.a.d, edge.b.d, t) });
     const shieldAt = (shield: Shield, s: number) => {
       const t = (s - shield.a.s) / (shield.b.s - shield.a.s);
