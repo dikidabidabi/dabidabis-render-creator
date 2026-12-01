@@ -1,5 +1,5 @@
 import { buildLevelDetail3d, detail3dInputForSketch, type Detail3dKind, type Detail3dPrism } from "./level-detail-3d";
-import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces } from "./section-3d";
+import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces, type Section3dFrame } from "./section-3d";
 import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabelAt, type StructuralGrid } from "./structural-grid";
 import { sectionVisibleLines } from "./section-visibility";
 
@@ -35,6 +35,27 @@ export function detailSectionGridHits(grids: StructuralGrid[], cut: DetailSectio
     if (!grid.lineOnly) add("y", axisPositions(grid.spansY));
   });
   return hits.sort((a, b) => a.s - b.s).filter((hit, i, all) => i === 0 || Math.abs(hit.s - (all[i - 1]?.s ?? 0)) > 0.001);
+}
+
+export const DETAIL_SECTION_CLADING_FRAME_DEPTH_M = 1;
+
+/** Batasi hanya proyeksi rangka; selubung dan jenis lain tetap digambar tanpa batas kedalaman. */
+export function limitDetailSectionCladingFrames(prisms: Detail3dPrism[], frame: Section3dFrame): Detail3dPrism[] {
+  const depthFrame: Section3dFrame = {
+    ...frame,
+    a: {
+      x: frame.a.x + frame.n.x * DETAIL_SECTION_CLADING_FRAME_DEPTH_M,
+      y: frame.a.y + frame.n.y * DETAIL_SECTION_CLADING_FRAME_DEPTH_M,
+    },
+    n: { x: -frame.n.x, y: -frame.n.y },
+  };
+  return prisms.flatMap(prism => {
+    if (prism.kind !== "cladingFrame") return [prism];
+    const depths = prism.outer.map(point => sectionCoords(frame, point).d);
+    if (depths.every(depth => depth <= DETAIL_SECTION_CLADING_FRAME_DEPTH_M)) return [prism];
+    if (depths.every(depth => depth >= DETAIL_SECTION_CLADING_FRAME_DEPTH_M)) return [];
+    return clipPrismsToSection([prism], depthFrame);
+  });
 }
 
 type DetailSectionResult = ReturnType<typeof computeDetailSection>;
@@ -95,7 +116,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
       prisms.push({ ...p, bottom: p.bottom + floor.base, top: p.top + floor.base, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + floor.base, min: p.soffit.min + floor.base } } : {}) });
     }
   });
-  const clipped = prisms; // already clipped per level
+  const clipped = limitDetailSectionCladingFrames(prisms, frame); // already clipped at the cut plane per level
   const faces = sectionCutFaces(clipped, frame);
   const kinds = [...new Set(faces.map(f => f.kind))];
   const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));
