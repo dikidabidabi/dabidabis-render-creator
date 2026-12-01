@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDetailSection, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionFrames, type DetailSectionSketch } from "./detail-section";
+import { buildDetailSection, detailSectionCladingLinks, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionFrames, type DetailSectionSketch } from "./detail-section";
 import { DEFAULT_GRID, gridLocalToWorld } from "./structural-grid";
 import { edgeMaterialKey } from "./edge-segments";
 import { section3dFrame, sectionCoords } from "./section-3d";
@@ -113,4 +113,19 @@ test("papan plafon tetap digambar penuh di belakang bidang potong", () => {
   assert.ok(frame);
   const board = projectionBox("ceiling", 2.5, 6);
   assert.deepEqual(limitDetailSectionFrames([board], frame), [board]);
+});
+
+test("dua garis horizontal menghubungkan sudut luar rangka hollow, bukan sudut lubangnya", () => {
+  const faces = [0, 2].flatMap(s => [
+    { kind: "cladingFrame" as const, s0: s, s1: s + 0.04, bottom: 0.48, top: 0.482 },
+    { kind: "cladingFrame" as const, s0: s, s1: s + 0.002, bottom: 0.482, top: 0.518 },
+    { kind: "cladingFrame" as const, s0: s + 0.038, s1: s + 0.04, bottom: 0.482, top: 0.518 },
+    { kind: "cladingFrame" as const, s0: s, s1: s + 0.04, bottom: 0.518, top: 0.52 },
+  ]);
+  const span = { kind: "clading" as const, s0: 0, s1: 2.04, bottom: 0, top: 3 };
+  assert.deepEqual(detailSectionCladingLinks(faces, [span]), [
+    { a: { s: 0.04, h: 0.48 }, b: { s: 2, h: 0.48 } },
+    { a: { s: 0.04, h: 0.52 }, b: { s: 2, h: 0.52 } },
+  ]);
+  assert.equal(detailSectionCladingLinks(faces, [{ ...span, s1: 0.1 }, { ...span, s0: 1.9 }]).length, 0);
 });

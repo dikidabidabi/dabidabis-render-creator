@@ -77,6 +77,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     </defs>
     <rect width={w} height={h} fill="var(--detail-opening-fill)" />
     <g data-section-visible-projection="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.00035} fill="none">{data.visibleLines.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
+    <g data-section-clading-links="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.000125} fill="none">{data.cladingLinks.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
     {orderedGroups.map(group => {
       const hatch = detailSectionHatch(group.kind);
       const fill = hatch ? `url(#${id}-${hatch})` : group.kind === "cladingFrame" || group.kind === "ceilingFrame" ? "var(--detail-opening-ink)" : "var(--detail-opening-fill)";

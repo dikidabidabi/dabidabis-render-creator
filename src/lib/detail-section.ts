@@ -1,7 +1,8 @@
 import { buildLevelDetail3d, detail3dInputForSketch, type Detail3dKind, type Detail3dPrism } from "./level-detail-3d";
-import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces, type Section3dFrame } from "./section-3d";
+import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces, type Section3dFrame, type Section3dCutFace } from "./section-3d";
 import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabelAt, type StructuralGrid } from "./structural-grid";
 import { sectionVisibleLines } from "./section-visibility";
+import { boxOutline, CLADING_FRAME_M } from "./clading";
 
 type Point = { x: number; y: number };
 export type DetailSectionCut = { p1: Point; p2: Point; label?: string; showDetailSlide?: boolean };
@@ -71,6 +72,39 @@ export function limitDetailSectionFrames(prisms: Detail3dPrism[], frame: Section
 type DetailSectionResult = ReturnType<typeof computeDetailSection>;
 const sectionCache = new WeakMap<object, Map<string, DetailSectionResult>>();
 
+/** Connect the outer top/bottom corners of cut hollow rails within one clading span. */
+export function detailSectionCladingLinks(faces: Section3dCutFace[], spans: Section3dCutFace[]) {
+  const eps = 1e-6;
+  const lines = new Map<string, { a: { s: number; h: number }; b: { s: number; h: number } }>();
+  for (const span of spans) {
+    const rails = faces.filter(face => face.kind === "cladingFrame" && face.top - face.bottom <= CLADING_FRAME_M + eps && face.bottom >= span.bottom - eps && face.top <= span.top + eps && face.s1 > span.s0 + eps && face.s0 < span.s1 - eps);
+    const bands: Array<{ bottom: number; top: number; faces: Section3dCutFace[] }> = [];
+    for (const face of rails.sort((a, b) => a.bottom - b.bottom)) {
+      const last = bands[bands.length - 1];
+      if (last && face.bottom <= last.top + eps) { last.top = Math.max(last.top, face.top); last.faces.push(face); }
+      else bands.push({ bottom: face.bottom, top: face.top, faces: [face] });
+    }
+    for (const band of bands) {
+      const intervals: Array<[number, number]> = [];
+      for (const face of band.faces.sort((a, b) => a.s0 - b.s0)) {
+        const s0 = Math.max(span.s0, face.s0), s1 = Math.min(span.s1, face.s1);
+        const last = intervals[intervals.length - 1];
+        if (last && s0 <= last[1] + eps) last[1] = Math.max(last[1], s1);
+        else intervals.push([s0, s1]);
+      }
+      for (let i = 1; i < intervals.length; i++) {
+        const previous = intervals[i - 1], next = intervals[i];
+        if (!previous || !next || next[0] - previous[1] <= eps) continue;
+        for (const h of [band.bottom, band.top]) {
+          const a = { s: previous[1], h }, b = { s: next[0], h };
+          lines.set(`${a.s.toFixed(6)}|${b.s.toFixed(6)}|${h.toFixed(6)}`, { a, b });
+        }
+      }
+    }
+  }
+  return [...lines.values()];
+}
+
 /** Cached per sketch object and cut, so slide switches, fullscreen and exports reuse results. */
 export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut, ppm: number): DetailSectionResult {
   const key = `${ppm}|${cut.p1.x},${cut.p1.y}|${cut.p2.x},${cut.p2.y}`;
@@ -128,6 +162,11 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   });
   const clipped = limitDetailSectionFrames(prisms, frame); // already clipped at the cut plane per level
   const faces = sectionCutFaces(clipped, frame);
+  // Scope links to each physical box intersection, never across independent clading items.
+  const cladingSpans = floors.filter(floor => floor.copy === 0).flatMap(floor => (sketch.clading ?? []).filter(item => item.levelId === floor.levelId).flatMap(item => item.boxes.flatMap(box => sectionCutFaces(clipPrismsToSection([{
+    kind: "clading", outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: floor.base + box.min.z, top: floor.base + box.max.z,
+  }], frame), frame))));
+  const cladingLinks = detailSectionCladingLinks(faces, cladingSpans);
   const kinds = [...new Set(faces.map(f => f.kind))];
   const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));
   const beyond = clipped.map(p => {
@@ -138,7 +177,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const points = [...visibleLines.flatMap(line => [line.a, line.b]), ...groups.flatMap(group => group.polygons.flatMap(poly => poly.flat()))];
   const minS = points.length ? Math.min(...points.map(p => p.s)) : 0, maxS = points.length ? Math.max(...points.map(p => p.s)) : frame.length;
   const minH = points.length ? Math.min(...points.map(p => p.h)) : 0, maxH = points.length ? Math.max(...points.map(p => p.h)) : 3;
-  return { groups, beyond, visibleLines, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
+  return { groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
 }
 
 export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | null {
