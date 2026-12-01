@@ -1,5 +1,5 @@
 import { buildLevelDetail3d, detail3dInputForSketch, type Detail3dKind, type Detail3dPrism } from "./level-detail-3d";
-import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces } from "./section-3d";
+import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces, type Section3dCutFace } from "./section-3d";
 import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabelAt, type StructuralGrid } from "./structural-grid";
 import { sectionVisibleLines } from "./section-visibility";
 
@@ -16,6 +16,11 @@ export function detailSectionFloorDatum(floors: Array<{ name: string; base: numb
 
 export const detailSectionElevation = (height: number, datum: number) => Math.round((height - datum) * 1000) / 1000;
 export const formatSectionElevation = (height: number) => `${height < 0 ? "−" : "+"}${Math.abs(height).toFixed(3)}`;
+
+/** Satu keliling luar untuk seluruh benda terpotong; batas antar-item dan lubang tidak ikut ditebalkan. */
+export function detailSectionCutOutline(faces: Section3dCutFace[]) {
+  return mergeCutFaces(faces).flatMap(polygon => polygon[0] ? [[polygon[0]]] : []);
+}
 
 /** Intersect the section with grid axes in the grid's rotated local frame. */
 export function detailSectionGridHits(grids: StructuralGrid[], cut: DetailSectionCut, ppm: number) {
@@ -99,6 +104,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const faces = sectionCutFaces(clipped, frame);
   const kinds = [...new Set(faces.map(f => f.kind))];
   const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));
+  const cutOutline = detailSectionCutOutline(faces);
   const beyond = clipped.map(p => {
     const ss = p.outer.map(q => sectionCoords(frame, q).s);
     return { kind: p.kind, s0: Math.min(...ss), s1: Math.max(...ss), bottom: p.bottom, top: p.top };
@@ -107,7 +113,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const points = [...visibleLines.flatMap(line => [line.a, line.b]), ...groups.flatMap(group => group.polygons.flatMap(poly => poly.flat()))];
   const minS = points.length ? Math.min(...points.map(p => p.s)) : 0, maxS = points.length ? Math.max(...points.map(p => p.s)) : frame.length;
   const minH = points.length ? Math.min(...points.map(p => p.h)) : 0, maxH = points.length ? Math.max(...points.map(p => p.h)) : 3;
-  return { groups, beyond, visibleLines, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
+  return { groups, cutOutline, beyond, visibleLines, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
 }
 
 export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | null {
