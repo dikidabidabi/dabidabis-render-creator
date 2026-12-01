@@ -38,23 +38,33 @@ export function detailSectionGridHits(grids: StructuralGrid[], cut: DetailSectio
 }
 
 export const DETAIL_SECTION_CLADING_FRAME_DEPTH_M = 1;
+export const DETAIL_SECTION_CEILING_FRAME_DEPTH_M = 2;
 
-/** Batasi hanya proyeksi rangka; selubung dan jenis lain tetap digambar tanpa batas kedalaman. */
-export function limitDetailSectionCladingFrames(prisms: Detail3dPrism[], frame: Section3dFrame): Detail3dPrism[] {
-  const depthFrame: Section3dFrame = {
-    ...frame,
-    a: {
-      x: frame.a.x + frame.n.x * DETAIL_SECTION_CLADING_FRAME_DEPTH_M,
-      y: frame.a.y + frame.n.y * DETAIL_SECTION_CLADING_FRAME_DEPTH_M,
-    },
-    n: { x: -frame.n.x, y: -frame.n.y },
-  };
+/** Batas kedalaman proyeksi per jenis rangka; jenis lain tanpa batas kedalaman. */
+const FRAME_DEPTH_M: Partial<Record<Detail3dKind, number>> = {
+  cladingFrame: DETAIL_SECTION_CLADING_FRAME_DEPTH_M,
+  ceilingFrame: DETAIL_SECTION_CEILING_FRAME_DEPTH_M,
+};
+
+/** Batasi hanya proyeksi rangka; selubung, papan plafon dan jenis lain tetap digambar tanpa batas kedalaman. */
+export function limitDetailSectionFrames(prisms: Detail3dPrism[], frame: Section3dFrame): Detail3dPrism[] {
+  const depthFrames = new Map<number, Section3dFrame>();
+  for (const depth of Object.values(FRAME_DEPTH_M)) {
+    if (depth === undefined || depthFrames.has(depth)) continue;
+    depthFrames.set(depth, {
+      ...frame,
+      a: { x: frame.a.x + frame.n.x * depth, y: frame.a.y + frame.n.y * depth },
+      n: { x: -frame.n.x, y: -frame.n.y },
+    });
+  }
   return prisms.flatMap(prism => {
-    if (prism.kind !== "cladingFrame") return [prism];
+    const depth = FRAME_DEPTH_M[prism.kind];
+    if (depth === undefined) return [prism];
     const depths = prism.outer.map(point => sectionCoords(frame, point).d);
-    if (depths.every(depth => depth <= DETAIL_SECTION_CLADING_FRAME_DEPTH_M)) return [prism];
-    if (depths.every(depth => depth >= DETAIL_SECTION_CLADING_FRAME_DEPTH_M)) return [];
-    return clipPrismsToSection([prism], depthFrame);
+    if (depths.every(d => d <= depth)) return [prism];
+    if (depths.every(d => d >= depth)) return [];
+    const depthFrame = depthFrames.get(depth);
+    return depthFrame ? clipPrismsToSection([prism], depthFrame) : [];
   });
 }
 
@@ -116,7 +126,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
       prisms.push({ ...p, bottom: p.bottom + floor.base, top: p.top + floor.base, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + floor.base, min: p.soffit.min + floor.base } } : {}) });
     }
   });
-  const clipped = limitDetailSectionCladingFrames(prisms, frame); // already clipped at the cut plane per level
+  const clipped = limitDetailSectionFrames(prisms, frame); // already clipped at the cut plane per level
   const faces = sectionCutFaces(clipped, frame);
   const kinds = [...new Set(faces.map(f => f.kind))];
   const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));

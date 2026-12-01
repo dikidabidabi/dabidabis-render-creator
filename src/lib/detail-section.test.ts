@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDetailSection, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionCladingFrames, type DetailSectionSketch } from "./detail-section";
+import { buildDetailSection, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionFrames, type DetailSectionSketch } from "./detail-section";
 import { DEFAULT_GRID, gridLocalToWorld } from "./structural-grid";
 import { edgeMaterialKey } from "./edge-segments";
 import { section3dFrame, sectionCoords } from "./section-3d";
@@ -81,7 +81,7 @@ const projectionBox = (kind: Detail3dKind, d0: number, d1: number): Detail3dPris
 test("proyeksi rangka clading dibatasi tepat 1 m di belakang bidang potong", () => {
   const frame = section3dFrame({ x: 0, y: 0 }, { x: 10, y: 0 }, 1);
   assert.ok(frame);
-  const limited = limitDetailSectionCladingFrames([
+  const limited = limitDetailSectionFrames([
     projectionBox("cladingFrame", 0.25, 0.5),
     projectionBox("cladingFrame", 0.75, 1.25),
     projectionBox("cladingFrame", 1.25, 1.5),
@@ -94,5 +94,23 @@ test("batas kedalaman rangka tidak memotong selubung clading", () => {
   const frame = section3dFrame({ x: 0, y: 0 }, { x: 10, y: 0 }, 1);
   assert.ok(frame);
   const skin = projectionBox("clading", 1.25, 2.5);
-  assert.deepEqual(limitDetailSectionCladingFrames([skin], frame), [skin]);
+  assert.deepEqual(limitDetailSectionFrames([skin], frame), [skin]);
+});
+test("proyeksi rangka plafon dibatasi tepat 2 m di belakang bidang potong", () => {
+  const frame = section3dFrame({ x: 0, y: 0 }, { x: 10, y: 0 }, 1);
+  assert.ok(frame);
+  const limited = limitDetailSectionFrames([
+    projectionBox("ceilingFrame", 0.5, 1),
+    projectionBox("ceilingFrame", 1.5, 2.5),
+    projectionBox("ceilingFrame", 2.5, 3),
+  ], frame).filter(prism => prism.kind === "ceilingFrame");
+  assert.equal(limited.length, 2);
+  assert.ok(limited.every(prism => prism.outer.every(point => sectionCoords(frame, point).d <= 2 + 1e-6)));
+  assert.ok(limited.some(prism => Math.abs(Math.max(...prism.outer.map(point => sectionCoords(frame, point).d)) - 2) < 1e-6));
+});
+test("papan plafon tetap digambar penuh di belakang bidang potong", () => {
+  const frame = section3dFrame({ x: 0, y: 0 }, { x: 10, y: 0 }, 1);
+  assert.ok(frame);
+  const board = projectionBox("ceiling", 2.5, 6);
+  assert.deepEqual(limitDetailSectionFrames([board], frame), [board]);
 });
