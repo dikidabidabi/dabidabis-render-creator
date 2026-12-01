@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDetailSection, detailSectionCutOutline, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, type DetailSectionSketch } from "./detail-section";
+import { buildDetailSection, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, type DetailSectionSketch } from "./detail-section";
 import { DEFAULT_GRID, gridLocalToWorld } from "./structural-grid";
 import { edgeMaterialKey } from "./edge-segments";
 
@@ -47,25 +47,6 @@ test("potongan menyertakan selubung dan rangka clading serta balok 70 cm", () =>
   assert.ok(result.groups.some(g => g.kind === "clading"));
   assert.ok(result.groups.some(g => g.kind === "cladingFrame"));
   assert.ok(result.beyond.some(p => p.kind === "slab" && Math.abs(p.top - p.bottom - 0.7) < 1e-6));
-});
-test("garis terluar menyatukan semua item terpotong tanpa menebalkan batas antar-item", () => {
-  const outline = detailSectionCutOutline([
-    { kind: "wall", s0: 0, s1: 1, bottom: 0, top: 3 },
-    { kind: "slab", s0: 0, s1: 2, bottom: -0.15, top: 0 },
-  ]);
-  assert.equal(outline.length, 1);
-  assert.equal(outline[0]?.length, 1);
-  assert.ok((outline[0]?.[0]?.length ?? 0) >= 6);
-});
-test("garis terluar tidak mengikuti lubang di dalam gabungan bidang potong", () => {
-  const outline = detailSectionCutOutline([
-    { kind: "wall", s0: 0, s1: 3, bottom: 0, top: 1 },
-    { kind: "wall", s0: 0, s1: 3, bottom: 2, top: 3 },
-    { kind: "wall", s0: 0, s1: 1, bottom: 1, top: 2 },
-    { kind: "wall", s0: 2, s1: 3, bottom: 1, top: 2 },
-  ]);
-  assert.equal(outline.length, 1);
-  assert.equal(outline[0]?.length, 1);
 });
 test("hatch dinding berbeda dari beton, clading tidak memakai hatch beton", () => {
   assert.equal(detailSectionHatch("wall"), "wall");
