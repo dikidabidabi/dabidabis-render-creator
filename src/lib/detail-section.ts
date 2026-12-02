@@ -2,7 +2,7 @@ import { buildLevelDetail3d, detail3dInputForSketch, type Detail3dKind, type Det
 import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, sectionCoords, sectionCutFaces, type Section3dFrame, type Section3dCutFace } from "./section-3d";
 import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabelAt, type StructuralGrid } from "./structural-grid";
 import { sectionVisibleLines } from "./section-visibility";
-import { boxOutline, CLADING_FRAME_M } from "./clading";
+import { boxOutline, CLADING_FRAME_M, type Clading } from "./clading";
 
 type Point = { x: number; y: number };
 export type DetailSectionCut = { p1: Point; p2: Point; label?: string; showDetailSlide?: boolean };
@@ -163,7 +163,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const clipped = limitDetailSectionFrames(prisms, frame); // already clipped at the cut plane per level
   const faces = sectionCutFaces(clipped, frame);
   // Scope links to each physical box intersection, never across independent clading items.
-  const cladingSpans = floors.filter(floor => floor.copy === 0).flatMap(floor => (sketch.clading ?? []).filter(item => item.levelId === floor.levelId).flatMap(item => item.boxes.flatMap(box => sectionCutFaces(clipPrismsToSection([{
+  const cladingSpans = floors.filter(floor => floor.copy === 0).flatMap(floor => ((sketch.clading ?? []) as Clading[]).filter(item => item.levelId === floor.levelId).flatMap(item => item.boxes.flatMap(box => sectionCutFaces(clipPrismsToSection([{
     kind: "clading", outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: floor.base + box.min.z, top: floor.base + box.max.z,
   }], frame), frame))));
   const cladingLinks = detailSectionCladingLinks(faces, cladingSpans);
