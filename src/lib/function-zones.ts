@@ -62,6 +62,24 @@ export const UNASSIGNED_ZONE_ID = "__unassigned__";
 export const UNASSIGNED_ZONE_NAME = "Belum dikelompokkan";
 export const UNASSIGNED_ZONE_COLOR = "#bdbdbd";
 
+/** Fill only the selected visible room range; callers supply one level's rows. */
+export function fillFunctionZoneAssignments(
+  assignments: Record<string, string>,
+  roomIds: string[],
+  sourceIndex: number,
+  targetIndex: number,
+  zoneId: string,
+): Record<string, string> {
+  if (!Number.isInteger(sourceIndex) || !Number.isInteger(targetIndex)
+    || sourceIndex < 0 || targetIndex < 0
+    || sourceIndex >= roomIds.length || targetIndex >= roomIds.length) return assignments;
+  const next = { ...assignments };
+  for (const id of roomIds.slice(Math.min(sourceIndex, targetIndex), Math.max(sourceIndex, targetIndex) + 1)) {
+    next[id] = zoneId;
+  }
+  return next;
+}
+
 export type ZoneAreaRoom = {
   areaM2: number;
   functionZoneId?: string | null;

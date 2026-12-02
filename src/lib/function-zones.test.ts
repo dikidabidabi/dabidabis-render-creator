@@ -1,12 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRoomsByFunctionZone, UNASSIGNED_ZONE_ID } from "./function-zones";
+import { fillFunctionZoneAssignments, groupRoomsByFunctionZone, UNASSIGNED_ZONE_ID } from "./function-zones";
 
 const zones = [
   { id: "publik", name: "Publik", color: "#ff0000" },
   { id: "privat", name: "Privat", color: "#00ff00" },
   { id: "servis", name: "Servis", color: "#0000ff" },
 ];
+
+test("fill handle Zona fungsi menyalin ke rentang baris dalam level yang sama", () => {
+  const original = { a: "publik", b: "privat", c: "servis", d: "privat", otherLevel: "servis" };
+  assert.deepEqual(fillFunctionZoneAssignments(original, ["a", "b", "c", "d"], 0, 2, "publik"),
+    { a: "publik", b: "publik", c: "publik", d: "privat", otherLevel: "servis" });
+  assert.equal(original.b, "privat");
+});
+
+test("fill handle Zona fungsi dapat ditarik ke atas", () => {
+  assert.deepEqual(fillFunctionZoneAssignments({ a: "publik", b: "privat", c: "servis" }, ["a", "b", "c"], 2, 0, "servis"),
+    { a: "servis", b: "servis", c: "servis" });
+});
+
+test("fill handle Zona fungsi menyalin pilihan kosong tanpa mengubah ruang lain", () => {
+  assert.deepEqual(fillFunctionZoneAssignments({ a: "", b: "publik", c: "privat" }, ["a", "b", "c"], 0, 1, ""),
+    { a: "", b: "", c: "privat" });
+});
 
 test("ruang dikelompokkan per zona fungsi, bukan per nama ruang", () => {
   const groups = groupRoomsByFunctionZone([

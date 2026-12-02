@@ -16,7 +16,7 @@ import { fillRoomCeiling, normalizeCeilingHeight, type CeilingHeight } from "@/l
 import { buildRksMhtml } from "@/lib/rks-document";
 import { collectSpecMaterialRefs } from "@/lib/spec-outline";
 import { toast } from "sonner";
-import { newFunctionZone, normalizeFunctionZones, type FunctionZone } from "@/lib/function-zones";
+import { fillFunctionZoneAssignments, newFunctionZone, normalizeFunctionZones, type FunctionZone } from "@/lib/function-zones";
 import {
   type StructuralGrid,
   computeAllStructuralStats,
@@ -862,7 +862,7 @@ function LevelDetailSection({ sketch, materials }: { sketch: Sketch; materials: 
   const [assignments, setAssignments] = useState<Record<string, string>>(() => Object.fromEntries((sketch.layers ?? []).map((layer) => [layer.id, layer.functionZoneId ?? ""])));
   const [roomMaterials, setRoomMaterials] = useState<Record<string, RoomMaterials>>(() => Object.fromEntries((sketch.layers ?? []).map((layer) => [layer.id, layer.roomMaterials ?? {}])));
   const [ceilings, setCeilings] = useState<Record<string, CeilingHeight>>(() => Object.fromEntries((sketch.layers ?? []).map(layer => [layer.id, normalizeCeilingHeight(layer.ceilingHeightM)])));
-  type FillDrag = { levelId: string; kind: RoomMaterialKind | "ceiling-height"; sourceIndex: number; targetIndex: number; materialId: string };
+  type FillDrag = { levelId: string; kind: RoomMaterialKind | "ceiling-height" | "function-zone"; sourceIndex: number; targetIndex: number; materialId: string };
   const [fillDrag, setFillDrag] = useState<FillDrag | null>(null);
   const materialSave = useRef<Promise<unknown>>(Promise.resolve());
   const [sendToOutline, setSendToOutline] = useState(sketch.showSpecOutlineSlide === true);
@@ -933,6 +933,12 @@ function LevelDetailSection({ sketch, materials }: { sketch: Sketch; materials: 
     const roomIds = levelItems.slice(first, last + 1).map((layer) => layer.id);
     setFillDrag(null);
     if (roomIds.length < 2) return;
+    if (drag.kind === "function-zone") {
+      const nextAssignments = fillFunctionZoneAssignments(assignments, levelItems.map(layer => layer.id), drag.sourceIndex, drag.targetIndex, drag.materialId);
+      setAssignments(nextAssignments);
+      materialSave.current = materialSave.current.catch(() => {}).then(() => persist(zones, nextAssignments));
+      return;
+    }
     if (drag.kind === "ceiling-height") {
       const value = drag.materialId === "__none__" ? null : normalizeCeilingHeight(Number(drag.materialId));
       setCeilings(current => ({ ...current, ...Object.fromEntries(roomIds.map(id => [id, value])) }));
@@ -1075,14 +1081,29 @@ function LevelDetailSection({ sketch, materials }: { sketch: Sketch; materials: 
                     return (
                       <tr key={r.id} className="border-b border-border/40 last:border-0">
                         <td className="px-2 py-1">{r.name}</td>
-                        <td className="min-w-36 px-2 py-1">
+                        <td data-fill-level={lv.id} data-fill-kind="function-zone" data-fill-index={rowIndex} className={cn("min-w-36 px-2 py-1 transition-colors", fillDrag?.levelId === lv.id && fillDrag.kind === "function-zone" && rowIndex >= Math.min(fillDrag.sourceIndex, fillDrag.targetIndex) && rowIndex <= Math.max(fillDrag.sourceIndex, fillDrag.targetIndex) && "bg-primary/10")}>
+                          <div className="group/zone-picker relative">
                           <Select value={assignments[r.id] || "__none__"} onValueChange={(value) => assignZone(r.id, value)} disabled={zones.length === 0}>
-                            <SelectTrigger className={cn("h-7 text-xs", !assignments[r.id] && "text-muted-foreground/50")}><SelectValue placeholder="Belum dipilih" /></SelectTrigger>
+                            <SelectTrigger aria-label={`Zona fungsi ${r.name}`} className={cn("h-7 text-xs", !assignments[r.id] && "text-muted-foreground/50")}><SelectValue placeholder="Belum dipilih" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="__none__">Belum dipilih</SelectItem>
                               {zones.map((zone) => <SelectItem key={zone.id} value={zone.id}>{zone.name}</SelectItem>)}
                             </SelectContent>
                           </Select>
+                          {zones.length > 0 && (
+                            <span
+                              role="button"
+                              aria-label={`Salin zona fungsi ${r.name} ke baris lain`}
+                              title="Tarik untuk menyalin ke baris lain"
+                              className="absolute -bottom-0.5 -right-0.5 z-10 h-2.5 w-2.5 cursor-ns-resize border border-background bg-primary touch-none opacity-70 transition-opacity group-hover/zone-picker:opacity-100"
+                              onPointerDown={event => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                beginFill(event, { levelId: lv.id, kind: "function-zone", sourceIndex: rowIndex, targetIndex: rowIndex, materialId: assignments[r.id] ?? "" });
+                              }}
+                            />
+                          )}
+                          </div>
                         </td>
                         <td className="px-2 py-1 text-right font-mono tabular-nums">{coef}</td>
                         <td className="px-2 py-1 text-right font-mono tabular-nums">{fmt(r.areaM2)}</td>
