@@ -122,6 +122,7 @@ type Sketch = {
   doors?: unknown[];
   windows?: unknown[];
   clading?: Clading[];
+  detail3dVertexEdits?: Record<string, Detail3dEdits>;
 };
 type StoreShape = { sketches: Sketch[]; openId: string | null };
 type VertexSelection = {
@@ -140,6 +141,7 @@ import { buildFullDetail3d, detail3dInputForSketch, type Detail3dLine } from "@/
 import type { EdgeMaterial } from "@/lib/edge-segments";
 import { mergeClading, type Clading } from "@/lib/clading";
 import { syncCladingInstances } from "@/lib/clading-ops";
+import type { Detail3dEdits } from "@/lib/detail3d-edit";
 
 const STORAGE_KEY = SKETCH_STORAGE_KEY;
 const MINOR_PX = 8;
@@ -2154,6 +2156,8 @@ function LevelDetail3dList({ sketch, onChange }: { sketch: Sketch; onChange: (pa
             key={item.id}
             levelName={item.name}
             input={item.input}
+            vertexEdits={sketch.detail3dVertexEdits?.[item.id] ?? {}}
+            onVertexEditsChange={edits => onChange({ detail3dVertexEdits: { ...sketch.detail3dVertexEdits, [item.id]: edits } })}
             cladingSnapStep={MINOR_PX * metersPerPx(sketch.scale)}
             onCladingChange={(items) => {
               const others = (sketch.clading ?? []).filter((c) => c.levelId !== item.id);
@@ -2216,6 +2220,8 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
         levelName="Semua lantai"
         title={activeCut ? `Detail 3D full — ${cutLabel(activeCut, cutIndex)}` : "Detail 3D full — Semua lantai"}
         model={model}
+        vertexEdits={sketch.detail3dVertexEdits?.[activeCut ? `full-cut-${cutIndex}` : "full"] ?? {}}
+        onVertexEditsChange={edits => onChange({ detail3dVertexEdits: { ...sketch.detail3dVertexEdits, [activeCut ? `full-cut-${cutIndex}` : "full"]: edits } })}
         showCeiling={showCeiling}
         onShowCeilingChange={setShowCeiling}
         onWindowTypeChange={(windowId, heightType) => onChange({

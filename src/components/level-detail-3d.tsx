@@ -5,7 +5,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video } from "lucide-react";
+import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Undo2 } from "lucide-react";
 import { DoorStylePicker } from "@/components/door-style-picker";
 import { DOOR_STYLES, type DoorStyle } from "@/lib/doors";
 import { CeilingHeightPicker } from "@/components/ceiling-height-picker";
@@ -21,6 +21,10 @@ import { detail3dMergedMeshes, detail3dStyle, type Detail3dMesh } from "@/lib/le
 import { disposeGroup, exportGroupAsGlb, exportGroupAsObj, triggerDownload } from "@/lib/model3d-export";
 import { CladingEditPanel, CladingEditor, initialCladingEdit, type CladingEditState } from "@/components/clading-editor";
 import type { Clading } from "@/lib/clading";
+import { Detail3dObjectScene } from "@/components/detail3d-object-editor";
+import { DETAIL_VIEWS, editableDetailMeshes, moveDetailVertices, verticesInMarquee, type Detail3dEdits, type DetailView, type VertexOffset } from "@/lib/detail3d-edit";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type R3fHandle = { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera; controls: unknown };
 function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle | null> }) {
@@ -28,15 +32,6 @@ function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle 
   handleRef.current = { gl, scene, camera, controls };
   return null;
 }
-type CamPreset = "iso" | "top" | "south" | "north" | "west" | "east";
-const CAM_PRESETS: { value: CamPreset; label: string }[] = [
-  { value: "iso", label: "Perspektif (aksonometri)" },
-  { value: "top", label: "Atas (denah)" },
-  { value: "south", label: "Depan" },
-  { value: "north", label: "Belakang" },
-  { value: "west", label: "Kiri" },
-  { value: "east", label: "Kanan" },
-];
 type Shot = { id: string; dataUrl: string; ts: number };
 
 const EXPORT_CATEGORIES: { name: string; kinds: Detail3dMesh["kind"][] }[] = [
@@ -101,9 +96,32 @@ export type LevelDetail3dBoxProps = {
   /** Clading level ini dapat disunting langsung di kotak 3D. */
   onCladingChange?: (items: Clading[]) => void;
   cladingSnapStep?: number;
+  vertexEdits?: Detail3dEdits;
+  onVertexEditsChange?: (edits: Detail3dEdits) => void;
 };
 
-export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep }: LevelDetail3dBoxProps) {
+export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, vertexEdits, onVertexEditsChange }: LevelDetail3dBoxProps) {
+  const [localEdits, setLocalEdits] = useState<Detail3dEdits>({});
+  const edits = vertexEdits ?? localEdits;
+  const [objectMode, setObjectMode] = useState(false);
+  const [selectedObject, setSelectedObject] = useState("");
+  const [isolated, setIsolated] = useState(false);
+  const [vertexMode, setVertexMode] = useState(false);
+  const [vertexIds, setVertexIds] = useState<string[]>([]);
+  const [marquee, setMarquee] = useState(false);
+  const [view, setView] = useState<DetailView>("iso");
+  const [offset, setOffset] = useState({ x: "0", y: "0", z: "0" });
+  const [history, setHistory] = useState<Detail3dEdits[]>([]);
+  const saveEdits = (next: Detail3dEdits) => {
+    setHistory(previous => [...previous.slice(-19), edits]);
+    if (onVertexEditsChange) onVertexEditsChange(next); else setLocalEdits(next);
+  };
+  const moveVertices = (delta: VertexOffset) => {
+    if (!selectedObject || !vertexIds.length) return;
+    saveEdits(moveDetailVertices(edits, selectedObject, vertexIds, delta));
+  };
+  const marqueeRect = useRef<HTMLDivElement | null>(null);
+  const marqueeDrag = useRef<{ pointer: number; x: number; y: number; additive: boolean } | null>(null);
   const [cladingEdit, setCladingEdit] = useState<CladingEditState>(initialCladingEdit);
   const [cladingPreview, setCladingPreview] = useState<Clading[] | null>(null);
   const cladingItems = input?.clading ?? [];
@@ -143,7 +161,16 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const cx = b ? (b.minX + b.maxX) / 2 : 0;
   const cy = b ? (b.minY + b.maxY) / 2 : 0;
   const span = b ? Math.max(4, b.maxX - b.minX, b.maxY - b.minY) : 10;
-  const meshes = useMemo(() => detail3dMergedMeshes(model.prisms, cx, cy), [model.prisms, cx, cy]);
+  const separate = objectMode || Object.keys(edits).length > 0;
+  const objectMeshes = useMemo(() => separate ? editableDetailMeshes(model.prisms, cx, cy, edits) : [], [model.prisms, cx, cy, separate, edits]);
+  const meshes = useMemo(() => separate ? objectMeshes : detail3dMergedMeshes(model.prisms, cx, cy), [model.prisms, cx, cy, separate, objectMeshes]);
+  const activeObject = objectMeshes.find(mesh => mesh.key === selectedObject);
+  const selectObject = (id: string) => { setSelectedObject(id); setVertexIds([]); setMarquee(false); };
+  useEffect(() => {
+    if (selectedObject && !objectMeshes.some(mesh => mesh.key === selectedObject)) {
+      setSelectedObject(""); setIsolated(false); setVertexIds([]); setVertexMode(false); setMarquee(false);
+    }
+  }, [objectMeshes, selectedObject]);
   useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
   const fileBase = (title ?? `Detail 3D ${levelName}`).replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "detail3d";
   const [exporting, setExporting] = useState(false);
@@ -162,18 +189,21 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const r3f = useRef<R3fHandle | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
   const targetY = model.wallHeight * 0.35;
-  const setCamera = (preset: CamPreset) => {
+  const setCamera = (preset: DetailView) => {
+    setView(preset);
     const h = r3f.current;
     if (!h) return;
     const d = camDist * 1.3;
-    const pos: Record<CamPreset, [number, number, number]> = {
+    const pos: Record<DetailView, [number, number, number]> = {
       iso: [camDist * 0.7, camDist * 1.1, camDist * 0.9],
       top: [0, d * 1.2, 0.001],
+      bottom: [0, -d * 1.2, 0.001],
       south: [0, targetY, d],
       north: [0, targetY, -d],
       west: [-d, targetY, 0],
       east: [d, targetY, 0],
     };
+    h.camera.up.set(0, preset === "top" || preset === "bottom" ? 0 : 1, preset === "top" ? -1 : preset === "bottom" ? 1 : 0);
     h.camera.position.set(...pos[preset]);
     h.camera.lookAt(0, targetY, 0);
     const c = h.controls as { target?: THREE.Vector3; update?: () => void } | null;
@@ -187,16 +217,12 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     const prev = new THREE.Vector2();
     gl.getSize(prev);
     const prevPR = gl.getPixelRatio();
-    const cam = camera as THREE.PerspectiveCamera;
-    const prevAspect = cam.aspect;
     try {
       if (targetW) {
         const aspect = prev.x > 0 && prev.y > 0 ? prev.x / prev.y : 16 / 9;
         const targetH = Math.max(1, Math.round(targetW / aspect));
         gl.setPixelRatio(1);
         gl.setSize(targetW, targetH, false);
-        cam.aspect = targetW / targetH;
-        cam.updateProjectionMatrix();
       }
       gl.render(scene, camera);
       return gl.domElement.toDataURL("image/jpeg", 0.92);
@@ -207,8 +233,6 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
       if (targetW) {
         gl.setPixelRatio(prevPR);
         gl.setSize(prev.x, prev.y, false);
-        cam.aspect = prevAspect;
-        cam.updateProjectionMatrix();
         gl.render(scene, camera);
       }
     }
@@ -278,7 +302,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             <DropdownMenuContent align="end">
               <DropdownMenuLabel className="text-xs">Kamera</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {CAM_PRESETS.map((c) => (
+              {DETAIL_VIEWS.map((c) => (
                 <DropdownMenuItem key={c.value} onSelect={() => setCamera(c.value)}>{c.label}</DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -302,7 +326,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               <DropdownMenuItem onSelect={() => void exportModel("glb")}>glTF Binary (.glb)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => setViewKey((k) => k + 1)} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setView("iso"); setViewKey((k) => k + 1); }} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
           <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => setFullscreen((f) => !f)} aria-label={fullscreen ? "Perkecil" : "Layar penuh"} title={fullscreen ? "Perkecil" : "Layar penuh"}>
@@ -310,24 +334,45 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
           </Button>
         </div>
       </div>
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+        <Button size="icon" variant={objectMode ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Pilih objek" title="Pilih objek" aria-pressed={objectMode} disabled={!meshes.length}
+          onClick={() => { setObjectMode(!objectMode); setSelectedObject(""); setIsolated(false); setVertexMode(false); setVertexIds([]); setMarquee(false); setCladingEdit(initialCladingEdit); }}><MousePointer2 className="h-4 w-4" /></Button>
+        {objectMode && <>
+          <Select value={selectedObject} onValueChange={selectObject}><SelectTrigger className="h-8 w-44" aria-label="Objek Detail 3D"><SelectValue placeholder="Pilih objek" /></SelectTrigger><SelectContent>
+            {objectMeshes.map((mesh, index) => <SelectItem key={mesh.key} value={mesh.key}>{EXPORT_CATEGORIES.find(category => category.kinds.includes(mesh.kind))?.name.replaceAll("_", " ") ?? mesh.kind} {index + 1}</SelectItem>)}
+          </SelectContent></Select>
+          <Button size="icon" variant={isolated ? "secondary" : "ghost"} className="h-8 w-8" aria-label={isolated ? "Tampilkan semua objek" : "Isolasi objek"} title={isolated ? "Tampilkan semua objek" : "Isolasi objek"} disabled={!activeObject} aria-pressed={isolated} onClick={() => setIsolated(!isolated)}><Focus className="h-4 w-4" /></Button>
+          <Button size="icon" variant={vertexMode ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Edit vertex" title="Edit vertex" disabled={!activeObject} aria-pressed={vertexMode} onClick={() => { setVertexMode(!vertexMode); setVertexIds([]); setMarquee(false); }}><Move3d className="h-4 w-4" /></Button>
+          {vertexMode && <>
+            <Button size="icon" variant={marquee ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Marquee vertex" title="Marquee vertex" aria-pressed={marquee} onClick={() => setMarquee(!marquee)}><Scan className="h-4 w-4" /></Button>
+            <span className="text-xs text-muted-foreground" aria-label="Jumlah vertex terpilih">{vertexIds.length} titik</span>
+            {(["x", "y", "z"] as const).map(axis => <label key={axis} className="flex items-center gap-1 text-xs"><span>Δ{axis.toUpperCase()}</span><Input type="number" className="h-8 w-20" value={offset[axis]} aria-label={`Geser vertex ${axis.toUpperCase()} (mm)`} onChange={event => setOffset({ ...offset, [axis]: event.target.value })} /></label>)}
+            <span className="text-xs text-muted-foreground">mm</span>
+            <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Terapkan geser vertex" title="Terapkan geser vertex" disabled={!vertexIds.length || !Object.values(offset).every(value => value.trim() !== "" && Number.isFinite(Number(value)))} onClick={() => { moveVertices({ x: Number(offset.x) / 1000, y: Number(offset.y) / 1000, z: Number(offset.z) / 1000 }); setOffset({ x: "0", y: "0", z: "0" }); }}><Check className="h-4 w-4" /></Button>
+          </>}
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Pulihkan bentuk objek" title="Pulihkan bentuk objek" disabled={!selectedObject || !edits[selectedObject]} onClick={() => { const next = { ...edits }; delete next[selectedObject]; saveEdits(next); }}><RotateCcw className="h-4 w-4" /></Button>
+        </>}
+        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Urungkan edit vertex" title="Urungkan edit vertex" disabled={!history.length} onClick={() => { const previous = history.at(-1); if (!previous) return; setHistory(history.slice(0, -1)); if (onVertexEditsChange) onVertexEditsChange(previous); else setLocalEdits(previous); }}><Undo2 className="h-4 w-4" /></Button>
+        <span className="ml-auto text-xs text-muted-foreground">{DETAIL_VIEWS.find(preset => preset.value === view)?.label}</span>
+      </div>
       {editing && onRoomCeilingChange && <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">
         {model.rooms.map(room => <div key={room.id} className="flex min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs" title={room.name}>{room.name}</span><div className="w-36 shrink-0"><CeilingHeightPicker value={room.ceilingHeightM} label={`Tinggi plafon ${room.name}`} onChange={height => onRoomCeilingChange(room.id, height)} /></div></div>)}
       </div>}
       {editing && onDoorStyleChange && editableDoors.length > 0 && <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">{editableDoors.map((door, index) => <div key={door.id} className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs">Pintu {index + 1}</span><div className="min-w-0 flex-1"><DoorStylePicker value={door.style} label={`Tipe pintu ${index + 1}`} onChange={style => onDoorStyleChange(door.id, style)} /></div></div>)}</div>}
-      {canEditClading && onCladingChange && <CladingEditPanel items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} ppm={cladingPpm} snapStep={snapStep} />}
+      {!objectMode && canEditClading && onCladingChange && <CladingEditPanel items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} ppm={cladingPpm} snapStep={snapStep} />}
       <div className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
         {model.prisms.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">
             Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
           </div>
         ) : (
-          <Canvas key={viewKey} shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={{ position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 }}>
+          <Canvas key={viewKey} orthographic shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={{ position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
             <ambientLight intensity={0.55} />
             <hemisphereLight args={["#ffffff", "#c9c2b8", 0.7]} />
             <directionalLight position={[span * 0.8, span * 1.8, span * 1.1]} intensity={1.25} castShadow shadow-mapSize={[2048, 2048]} />
             <directionalLight position={[-span, span, -span * 0.6]} intensity={0.45} />
-            <group>
+            {objectMode ? <Detail3dObjectScene meshes={objectMeshes} selected={selectedObject} onSelect={selectObject} isolated={isolated} vertexMode={vertexMode} vertexIds={vertexIds} onVertices={setVertexIds} onMove={moveVertices} view={view} span={span} snapStep={snapStep} marquee={marquee} /> : <group>
               {meshes.map((m) => {
                 const style = detail3dStyle(m.kind, m.color);
                 const transparent = style.opacity !== undefined;
@@ -346,7 +391,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                   </mesh>
                 );
               })}
-            </group>
+            </group>}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.16, 0]} receiveShadow>
               <planeGeometry args={[span * 4, span * 4]} />
               <shadowMaterial opacity={0.18} />
@@ -390,11 +435,37 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 <DropdownMenuContent align="center"><DropdownMenuLabel>Tipe pintu {index + 1}</DropdownMenuLabel><DropdownMenuSeparator />{DOOR_STYLES.map(option => <DropdownMenuItem key={option.value} onSelect={() => onDoorStyleChange?.(door.id, option.value)}><Check className={cn("h-3.5 w-3.5", door.style !== option.value && "opacity-0")} />{option.label}</DropdownMenuItem>)}</DropdownMenuContent>
               </DropdownMenu>
             </Html>)}
-            {canEditClading && onCladingChange && <CladingEditor items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} onPreview={setCladingPreview} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
-            <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping />
+            {!objectMode && canEditClading && onCladingChange && <CladingEditor items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} onPreview={setCladingPreview} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
+            <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping enableRotate={!marquee && view === "iso"} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
         )}
+        {vertexMode && marquee && activeObject && <div className="absolute inset-0 z-20 touch-none cursor-crosshair" aria-label="Area marquee vertex"
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
+            const rect = event.currentTarget.getBoundingClientRect();
+            marqueeDrag.current = { pointer: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top, additive: event.shiftKey || event.ctrlKey || event.metaKey };
+          }}
+          onPointerMove={event => {
+            const drag = marqueeDrag.current, box = marqueeRect.current;
+            if (!drag || drag.pointer !== event.pointerId || !box) return;
+            const rect = event.currentTarget.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top;
+            Object.assign(box.style, { display: "block", left: `${Math.min(drag.x, x)}px`, top: `${Math.min(drag.y, y)}px`, width: `${Math.abs(x - drag.x)}px`, height: `${Math.abs(y - drag.y)}px` });
+          }}
+          onPointerUp={event => {
+            const drag = marqueeDrag.current, handle = r3f.current;
+            if (!drag || drag.pointer !== event.pointerId || !handle) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const chosen = verticesInMarquee(activeObject.vertices, handle.camera, rect.width, rect.height, drag, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+            setVertexIds(drag.additive ? [...new Set([...vertexIds, ...chosen])] : chosen);
+            marqueeDrag.current = null;
+            if (marqueeRect.current) marqueeRect.current.style.display = "none";
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }}
+          onPointerCancel={() => { marqueeDrag.current = null; if (marqueeRect.current) marqueeRect.current.style.display = "none"; }}>
+          <div ref={marqueeRect} className="clading-marquee" />
+        </div>}
         {!hasWalls && model.prisms.length > 0 && (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-md bg-background/85 px-3 py-1.5 text-center text-[11px] text-muted-foreground">
             Belum ada dinding bermaterial di level ini — beri material lewat Pick Material di halaman Sketsa.

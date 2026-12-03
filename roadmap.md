@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Detail 3D: pilih objek terpisah, warna seleksi, isolasi dan tujuh arah pandang.
+- [ ] Detail 3D: edit titik XYZ, marquee stylus multi-titik, penyimpanan dan pengujian layar.
+
 - [x] Detail potongan: penanda AFF plafon, nama ruang dan FFL relatif lantai dasar sesuai referensi; uji angka dan tampilan.
 
 - [x] Detail potongan memenuhi slide seperti Detail denah; proyeksi hanya garis yang terlihat, tanpa garis di balik dinding.

@@ -148,6 +148,8 @@
   --schedule-link-sf: #c43f70;
 }
 
+.detail3d-selection-swatch { color: var(--clading-selection); }
+.detail3d-vertex-swatch { color: var(--detail-opening-fill); }
 .clading-selection-swatch { color: var(--clading-selection); }
 .clading-marquee {
   position: absolute;
