@@ -1,5 +1,7 @@
 import { boxOutline, outlineBox, validOutline, type CladingPoint } from "./clading-solid";
 import { moveClading, type Clading } from "./clading";
+import { detail3dBottomAt, detail3dTopAt } from "./level-detail-3d";
+import { clipHeightRing } from "./clading-height";
 import { polygonCladingPrisms } from "./clading-prisms";
 
 export type CladingPointRef = { id: string; boxIndex: number; index: number };
@@ -20,7 +22,7 @@ export function moveCladingPoints(
         const picked = new Set(mine.filter((r) => r.boxIndex === boxIndex).map((r) => r.index));
         if (!picked.size) return b;
         const points = boxOutline(b).map((p, i) => (picked.has(i) ? { x: p.x + dx, y: p.y + dy } : p));
-        return validOutline(points) ? outlineBox(points, b.min.z, b.max.z) : b;
+        return validOutline(points) ? { ...outlineBox(points, b.min.z, b.max.z), ...(b.heights ? { heights: b.heights } : {}) } : b;
       }),
     };
   });
@@ -40,6 +42,11 @@ export function cladingShapeDelta(a: Clading, b: Clading): { x: number; y: numbe
     const P = boxOutline(u),
       Q = boxOutline(v);
     if (P.length !== Q.length) return null;
+    for (const cap of ["bottom", "top"] as const) for (let k = 0; k < P.length; k++) {
+      const low = u.heights?.[cap][k] ?? (cap === "bottom" ? u.min.z : u.max.z);
+      const high = v.heights?.[cap][k] ?? (cap === "bottom" ? v.min.z : v.max.z);
+      if (Math.abs(high - low - d.z) > eps) return null;
+    }
     if (Math.abs(v.min.z - u.min.z - d.z) > eps || Math.abs(v.max.z - u.max.z - d.z) > eps) return null;
     for (let k = 0; k < P.length; k++)
       if (Math.abs(Q[k]!.x - P[k]!.x - d.x) > eps || Math.abs(Q[k]!.y - P[k]!.y - d.y) > eps)
@@ -127,7 +134,8 @@ export function cladingPlanCut(items: Clading[], ppm: number, cut = 1): CladingP
     }
     for (const p of polygonCladingPrisms([item], ppm, 0)) {
       if (!(p.bottom <= cut && p.top > cut)) continue;
-      (p.kind === "cladingFrame" ? out.frame : out.skin).push(toPx(p.outer));
+      const ring = p.slopes ? clipHeightRing(clipHeightRing(p.outer, point => cut - detail3dBottomAt(p, point)), point => detail3dTopAt(p, point) - cut) : p.outer;
+      if (ring.length >= 3) (p.kind === "cladingFrame" ? out.frame : out.skin).push(toPx(ring));
     }
     for (const b of item.boxes) if (b.min.z > cut) out.above.push(boxOutline(b));
   }

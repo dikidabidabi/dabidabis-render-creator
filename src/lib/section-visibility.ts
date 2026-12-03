@@ -1,9 +1,9 @@
-import { detail3dBottomAt, type Detail3dPrism } from "./level-detail-3d";
+import { detail3dBottomAt, detail3dTopAt, type Detail3dPrism } from "./level-detail-3d";
 import { sectionCoords, type Section3dFrame } from "./section-3d";
 
 type Vertex = { s: number; h: number; d: number };
 export type SectionVisibleLine = { a: { s: number; h: number }; b: { s: number; h: number } };
-type Shield = { a: Vertex; b: Vertex; top: number };
+type Shield = { a: Vertex; b: Vertex; top: number; t0: number; t1: number };
 const EPS = 1e-6;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -19,8 +19,9 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
       if (!q) return;
       const a = { ...sectionCoords(frame, p), h: detail3dBottomAt(prism, p) };
       const b = { ...sectionCoords(frame, q), h: detail3dBottomAt(prism, q) };
-      edges.push({ a, b }, { a: { ...a, h: prism.top }, b: { ...b, h: prism.top } }, { a, b: { ...a, h: prism.top } });
-      if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: prism.top } : { a: b, b: a, top: prism.top });
+      const t0 = detail3dTopAt(prism, p), t1 = detail3dTopAt(prism, q);
+      edges.push({ a, b }, { a: { ...a, h: t0 }, b: { ...b, h: t1 } }, { a, b: { ...a, h: t0 } });
+      if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: Math.max(t0, t1), t0, t1 } : { a: b, b: a, top: Math.max(t0, t1), t0: t1, t1: t0 });
     });
   }
   // Broadphase: bucket shields along s so each edge only tests nearby occluders.
@@ -48,7 +49,7 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
     const at = (t: number): Vertex => ({ s: lerp(edge.a.s, edge.b.s, t), h: lerp(edge.a.h, edge.b.h, t), d: lerp(edge.a.d, edge.b.d, t) });
     const shieldAt = (shield: Shield, s: number) => {
       const t = (s - shield.a.s) / (shield.b.s - shield.a.s);
-      return { h: lerp(shield.a.h, shield.b.h, t), d: lerp(shield.a.d, shield.b.d, t) };
+      return { top: lerp(shield.t0, shield.t1, t), h: lerp(shield.a.h, shield.b.h, t), d: lerp(shield.a.d, shield.b.d, t) };
     };
     const root = (v0: number, v1: number) => {
       if (Math.abs(v1 - v0) < EPS) return;
@@ -58,8 +59,8 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
     for (const shield of relevant) {
       root(edge.a.s - shield.a.s, edge.b.s - shield.a.s);
       root(edge.a.s - shield.b.s, edge.b.s - shield.b.s);
-      root(edge.a.h - shield.top, edge.b.h - shield.top);
       const a = shieldAt(shield, edge.a.s), b = shieldAt(shield, edge.b.s);
+      root(edge.a.h - a.top, edge.b.h - b.top);
       root(edge.a.h - a.h, edge.b.h - b.h);
       root(edge.a.d - a.d, edge.b.d - b.d);
     }
@@ -71,7 +72,7 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
       const hidden = relevant.some(shield => {
         if (mid.s < shield.a.s - EPS || mid.s > shield.b.s + EPS) return false;
         const front = shieldAt(shield, mid.s);
-        return mid.h >= front.h - EPS && mid.h <= shield.top + EPS && mid.d > front.d + EPS;
+        return mid.h >= front.h - EPS && mid.h <= front.top + EPS && mid.d > front.d + EPS;
       });
       if (!hidden) visible.push({ a: at(t0), b: at(t1) });
     }

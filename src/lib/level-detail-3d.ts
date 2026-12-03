@@ -34,12 +34,20 @@ export type Detail3dPrism = {
   color?: string;
   /** Dasar miring (pelat tangga): tinggi dasar di titik p = max(min, h0 + grad · ((p − origin) · dir)), meter. */
   soffit?: Detail3dSoffit;
+  cladingId?: string;
+  slopes?: { bottom: Detail3dSlope; top: Detail3dSlope };
 };
 
+export type Detail3dSlope = { origin: P; offset: number; dx: number; dy: number };
+const slopeAt = (base: number, slope: Detail3dSlope, p: P) => base + slope.offset + slope.dx * (p.x - slope.origin.x) + slope.dy * (p.y - slope.origin.y);
+export function detail3dTopAt(prism: Pick<Detail3dPrism, "top" | "slopes">, p: P): number {
+  return prism.slopes ? slopeAt(prism.top, prism.slopes.top, p) : prism.top;
+}
 export type Detail3dSoffit = { origin: P; dir: P; h0: number; grad: number; min: number };
 
 /** Tinggi dasar prisma di titik denah p (memperhitungkan dasar miring tangga). */
-export function detail3dBottomAt(prism: Pick<Detail3dPrism, "bottom" | "top" | "soffit">, p: P): number {
+export function detail3dBottomAt(prism: Pick<Detail3dPrism, "bottom" | "top" | "soffit" | "slopes">, p: P): number {
+  if (prism.slopes) return slopeAt(prism.bottom, prism.slopes.bottom, p);
   const s = prism.soffit;
   if (!s) return prism.bottom;
   const h = s.h0 + s.grad * ((p.x - s.origin.x) * s.dir.x + (p.y - s.origin.y) * s.dir.y);

@@ -7,7 +7,7 @@
 
 import polygonClipping from "polygon-clipping";
 import { ceilingBottom, DEFAULT_CEILING_HEIGHT_M, type CeilingHeight } from "@/lib/room-ceiling";
-import { detail3dBottomAt, type Detail3dKind, type Detail3dPrism } from "@/lib/level-detail-3d";
+import { detail3dBottomAt, detail3dTopAt, type Detail3dKind, type Detail3dPrism } from "@/lib/level-detail-3d";
 import { axisPositions, gridLocalToWorld, type StructuralGrid } from "@/lib/structural-grid";
 
 type P = { x: number; y: number };
@@ -115,7 +115,7 @@ export function clipPrismsToSection(prisms: Detail3dPrism[], frame: Section3dFra
 }
 
 /** b0/b1 = dasar di s0/s1 bila dasarnya miring (pelat tangga). */
-export type Section3dCutFace = { kind: Detail3dKind; s0: number; s1: number; bottom: number; top: number; b0?: number; b1?: number };
+export type Section3dCutFace = { kind: Detail3dKind; s0: number; s1: number; bottom: number; top: number; b0?: number; b1?: number; t0?: number; t1?: number };
 
 /** Sisi prisma yang tepat berada di bidang potong (sudah dibelah). */
 export function sectionCutFaces(prisms: Detail3dPrism[], frame: Section3dFrame, tol = 1e-4): Section3dCutFace[] {
@@ -127,10 +127,11 @@ export function sectionCutFaces(prisms: Detail3dPrism[], frame: Section3dFrame, 
         if (Math.abs(p.d) > tol || Math.abs(q.d) > tol) continue;
         const s0 = Math.min(p.s, q.s), s1 = Math.max(p.s, q.s);
         if (!(s1 - s0 > 1e-4)) continue;
-        if (!prism.soffit) { out.push({ kind: prism.kind, s0, s1, bottom: prism.bottom, top: prism.top }); continue; }
+        if (!prism.soffit && !prism.slopes) { out.push({ kind: prism.kind, s0, s1, bottom: prism.bottom, top: prism.top }); continue; }
         const [first, second] = p.s <= q.s ? [ring[i]!, ring[(i + 1) % ring.length]!] : [ring[(i + 1) % ring.length]!, ring[i]!];
         const b0 = detail3dBottomAt(prism, first), b1 = detail3dBottomAt(prism, second);
-        out.push({ kind: prism.kind, s0, s1, bottom: Math.min(b0, b1), top: prism.top, b0, b1 });
+        const t0 = detail3dTopAt(prism, first), t1 = detail3dTopAt(prism, second);
+        out.push({ kind: prism.kind, s0, s1, bottom: Math.min(b0, b1), top: Math.max(t0, t1), b0, b1, t0, t1 });
       }
     }
   }
@@ -291,9 +292,9 @@ export function section3dFloors(levels: Array<{ id: string; name: string; mdpl: 
 }
 
 /** Gabungkan bidang potong sejenis menjadi siluet (koordinat s, h; cincin pertama = luar) agar plat + balok tampil satu poché. */
-export function mergeCutFaces(faces: Array<{ s0: number; s1: number; bottom: number; top: number; b0?: number; b1?: number }>): Array<Array<Array<{ s: number; h: number }>>> {
+export function mergeCutFaces(faces: Array<{ s0: number; s1: number; bottom: number; top: number; b0?: number; b1?: number; t0?: number; t1?: number }>): Array<Array<Array<{ s: number; h: number }>>> {
   if (!faces.length) return [];
-  const rects = faces.map((f) => [[[r6(f.s0), r6(f.b0 ?? f.bottom)], [r6(f.s1), r6(f.b1 ?? f.bottom)], [r6(f.s1), r6(f.top)], [r6(f.s0), r6(f.top)]] as Array<[number, number]>]);
+  const rects = faces.map((f) => [[[r6(f.s0), r6(f.b0 ?? f.bottom)], [r6(f.s1), r6(f.b1 ?? f.bottom)], [r6(f.s1), r6(f.t1 ?? f.top)], [r6(f.s0), r6(f.t0 ?? f.top)]] as Array<[number, number]>]);
   const merged = safe(() => polygonClipping.union(rects[0] as any, ...(rects.slice(1) as any[])) as Geom) ?? rects;
   return merged
     .map((polygon) => polygon.map((ring) => openRing(ring).map((p) => ({ s: p.x, h: p.y }))).filter((ring) => ring.length >= 3))

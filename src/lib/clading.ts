@@ -17,6 +17,7 @@ export type CladingBox = {
   min: { x: number; y: number; z: number };
   max: { x: number; y: number; z: number };
   points?: CladingPoint[];
+  heights?: { bottom: number[]; top: number[] };
 };
 /** x/y in sketch pixels, z relative to the owning level, in meters. */
 export type Clading = {
@@ -40,7 +41,8 @@ const validBox = (b: CladingBox) =>
   axes.every(
     (a) => Number.isFinite(b.min[a]) && Number.isFinite(b.max[a]) && b.max[a] - b.min[a] > 0.00001,
   ) &&
-  (!b.points || validOutline(b.points));
+  (!b.points || validOutline(b.points)) &&
+  (!b.heights || ([b.heights.bottom, b.heights.top].every(values => values.length === boxOutline(b).length && values.every(Number.isFinite)) && b.heights.bottom.every((low, i) => (b.heights?.top[i] ?? low) - low >= 0.06)));
 export { boxOutline, validOutline } from "./clading-solid";
 export function normalizeClading(value: unknown): Clading[] {
   if (!Array.isArray(value)) return [];
@@ -49,7 +51,7 @@ export function normalizeClading(value: unknown): Clading[] {
       return [];
     const boxes = c.boxes
       .filter((b: CladingBox) => b?.min && b?.max && validBox(b))
-      .map((b: CladingBox) => (b.points ? outlineBox(b.points, b.min.z, b.max.z) : b));
+      .map((b: CladingBox) => (b.points ? { ...outlineBox(b.points, b.min.z, b.max.z), ...(b.heights ? { heights: b.heights } : {}) } : b));
     return boxes.length
       ? [
           {
@@ -129,16 +131,10 @@ export function snapCladingDistance(distance: number, gridStep: number): number 
     : 0;
 }
 export function moveClading(item: Clading, dx: number, dy: number, dz = 0): Clading {
-  return {
-    ...item,
-    boxes: item.boxes.map((b) =>
-      outlineBox(
-        boxOutline(b).map((p) => ({ x: p.x + dx, y: p.y + dy })),
-        b.min.z + dz,
-        b.max.z + dz,
-      ),
-    ),
-  };
+  return { ...item, boxes: item.boxes.map(b => ({
+    ...outlineBox(boxOutline(b).map(p => ({ x: p.x + dx, y: p.y + dy })), b.min.z + dz, b.max.z + dz),
+    ...(b.heights ? { heights: { bottom: b.heights.bottom.map(h => h + dz), top: b.heights.top.map(h => h + dz) } } : {}),
+  })) };
 }
 export function editCladingPoint(
   item: Clading,
@@ -152,7 +148,7 @@ export function editCladingPoint(
   if (!validOutline(points)) return item;
   return {
     ...item,
-    boxes: item.boxes.map((b, i) => (i === boxIndex ? outlineBox(points, b.min.z, b.max.z) : b)),
+    boxes: item.boxes.map((b, i) => (i === boxIndex ? { ...outlineBox(points, b.min.z, b.max.z), ...(b.heights ? { heights: { bottom: b.heights.bottom.filter((_, k) => point !== null || k !== index), top: b.heights.top.filter((_, k) => point !== null || k !== index) } } : {}) } : b)),
   };
 }
 export function addCladingPoint(
@@ -168,7 +164,7 @@ export function addCladingPoint(
   if (!validOutline(points)) return item;
   return {
     ...item,
-    boxes: item.boxes.map((b, i) => (i === boxIndex ? outlineBox(points, b.min.z, b.max.z) : b)),
+    boxes: item.boxes.map((b, i) => (i === boxIndex ? { ...outlineBox(points, b.min.z, b.max.z), ...(b.heights ? { heights: { bottom: [...b.heights.bottom.slice(0, index + 1), ((b.heights.bottom[index] ?? b.min.z) + (b.heights.bottom[(index + 1) % b.heights.bottom.length] ?? b.min.z)) / 2, ...b.heights.bottom.slice(index + 1)], top: [...b.heights.top.slice(0, index + 1), ((b.heights.top[index] ?? b.max.z) + (b.heights.top[(index + 1) % b.heights.top.length] ?? b.max.z)) / 2, ...b.heights.top.slice(index + 1)] } } : {}) } : b)),
   };
 }
 export function extrudeClading(

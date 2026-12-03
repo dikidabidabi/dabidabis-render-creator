@@ -1,3 +1,4 @@
+import { slopeCladingPrisms } from "./clading-height";
 import type { Clading, CladingBox } from "./clading";
 import type { Detail3dPrism } from "./level-detail-3d";
 import { boxOutline, clipOutline, ringArea, solidFaces, type CladingPoint } from "./clading-solid";
@@ -9,6 +10,7 @@ export function polygonCladingPrisms(
   elevation: number,
 ): Detail3dPrism[] {
   const prisms: Detail3dPrism[] = [];
+  let currentId = "";
   const emit = (
     outer: CladingPoint[],
     bottom: number,
@@ -16,7 +18,7 @@ export function polygonCladingPrisms(
     kind: "clading" | "cladingFrame",
   ) => {
     if (top - bottom < 1e-7 || Math.abs(ringArea(outer)) < 1e-10) return;
-    prisms.push({ kind, outer, holes: [], bottom: bottom - elevation, top: top - elevation });
+    prisms.push({ kind, outer, holes: [], cladingId: currentId, bottom: bottom - elevation, top: top - elevation });
   };
   const rectangle = (x: number, y: number, X: number, Y: number): CladingPoint[] => [
     { x, y },
@@ -25,6 +27,15 @@ export function polygonCladingPrisms(
     { x, y: Y },
   ];
   for (const item of items) {
+    currentId = item.id;
+    if (item.boxes.some(box => box.heights)) {
+      for (const box of item.boxes) {
+        const plain = { min: box.min, max: box.max, ...(box.points ? { points: box.points } : {}) };
+        const base = polygonCladingPrisms([{ ...item, boxes: [plain] }], ppm, elevation);
+        prisms.push(...slopeCladingPrisms(base, box, ppm, elevation));
+      }
+      continue;
+    }
     const boxes: CladingBox[] = item.boxes.map((b) => ({
       min: { x: b.min.x / ppm, y: b.min.y / ppm, z: b.min.z },
       max: { x: b.max.x / ppm, y: b.max.y / ppm, z: b.max.z },
