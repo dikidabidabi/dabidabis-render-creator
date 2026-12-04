@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Detail 3D: pilih objek terpisah, warna seleksi, isolasi dan tujuh arah pandang.
-- [ ] Detail 3D: edit titik XYZ khusus clading, marquee stylus multi-titik; perubahan sumber ikut denah/potongan dan instance; pengujian layar.
+- [x] Detail 3D: pilih objek terpisah, warna seleksi, isolasi dan tujuh arah pandang.
+- [x] Detail 3D: edit titik XYZ khusus clading, marquee multi-titik; ikut denah/potongan; tes logika lulus, layar dan stylus fisik belum diuji.
 
 - [x] Detail potongan: penanda AFF plafon, nama ruang dan FFL relatif lantai dasar sesuai referensi; uji angka dan tampilan.
 

@@ -37,7 +37,7 @@ export function Detail3dObjectScene({ meshes, selected, onSelect, isolated, vert
     return () => { controls.enabled = true; };
   }, [controls, marquee]);
   return <>
-    {meshes.filter(m => !isolated || m.key === selected).map(m => {
+    {meshes.filter(m => !isolated || m.key === selected || m.key.startsWith(`${selected}:`)).map(m => {
       const style = detail3dStyle(m.kind, m.color), active = m.key === selected;
       return <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry} castShadow={style.opacity === undefined} receiveShadow
         onClick={event => { if (!vertexMode && !dragging.current) { event.stopPropagation(); onSelect(m.key); } }}>

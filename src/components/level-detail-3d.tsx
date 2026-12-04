@@ -5,7 +5,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Undo2 } from "lucide-react";
+import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d } from "lucide-react";
 import { DoorStylePicker } from "@/components/door-style-picker";
 import { DOOR_STYLES, type DoorStyle } from "@/lib/doors";
 import { CeilingHeightPicker } from "@/components/ceiling-height-picker";
@@ -22,7 +22,8 @@ import { disposeGroup, exportGroupAsGlb, exportGroupAsObj, triggerDownload } fro
 import { CladingEditPanel, CladingEditor, initialCladingEdit, type CladingEditState } from "@/components/clading-editor";
 import type { Clading } from "@/lib/clading";
 import { Detail3dObjectScene } from "@/components/detail3d-object-editor";
-import { DETAIL_VIEWS, editableDetailMeshes, moveDetailVertices, verticesInMarquee, type Detail3dEdits, type DetailView, type VertexOffset } from "@/lib/detail3d-edit";
+import { DETAIL_VIEWS, editableDetailMeshes, verticesInMarquee, type DetailView, type VertexOffset } from "@/lib/detail3d-edit";
+import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -96,13 +97,9 @@ export type LevelDetail3dBoxProps = {
   /** Clading level ini dapat disunting langsung di kotak 3D. */
   onCladingChange?: (items: Clading[]) => void;
   cladingSnapStep?: number;
-  vertexEdits?: Detail3dEdits;
-  onVertexEditsChange?: (edits: Detail3dEdits) => void;
 };
 
-export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, vertexEdits, onVertexEditsChange }: LevelDetail3dBoxProps) {
-  const [localEdits, setLocalEdits] = useState<Detail3dEdits>({});
-  const edits = vertexEdits ?? localEdits;
+export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep }: LevelDetail3dBoxProps) {
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
   const [isolated, setIsolated] = useState(false);
@@ -111,14 +108,12 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [marquee, setMarquee] = useState(false);
   const [view, setView] = useState<DetailView>("iso");
   const [offset, setOffset] = useState({ x: "0", y: "0", z: "0" });
-  const [history, setHistory] = useState<Detail3dEdits[]>([]);
-  const saveEdits = (next: Detail3dEdits) => {
-    setHistory(previous => [...previous.slice(-19), edits]);
-    if (onVertexEditsChange) onVertexEditsChange(next); else setLocalEdits(next);
-  };
   const moveVertices = (delta: VertexOffset) => {
-    if (!selectedObject || !vertexIds.length) return;
-    saveEdits(moveDetailVertices(edits, selectedObject, vertexIds, delta));
+    const id = selectedObject.startsWith("clading:") ? selectedObject.slice(8) : "";
+    const item = cladingItems.find(c => c.id === id);
+    if (!item || !vertexIds.length || !onCladingChange) return;
+    const next = moveCladingVertices(item, vertexIds, delta, cladingPpm);
+    if (next !== item) onCladingChange(cladingItems.map(c => c.id === id ? next : c));
   };
   const marqueeRect = useRef<HTMLDivElement | null>(null);
   const marqueeDrag = useRef<{ pointer: number; x: number; y: number; additive: boolean } | null>(null);
@@ -161,9 +156,20 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const cx = b ? (b.minX + b.maxX) / 2 : 0;
   const cy = b ? (b.minY + b.maxY) / 2 : 0;
   const span = b ? Math.max(4, b.maxX - b.minX, b.maxY - b.minY) : 10;
-  const separate = objectMode || Object.keys(edits).length > 0;
-  const objectMeshes = useMemo(() => separate ? editableDetailMeshes(model.prisms, cx, cy, edits) : [], [model.prisms, cx, cy, separate, edits]);
-  const meshes = useMemo(() => separate ? objectMeshes : detail3dMergedMeshes(model.prisms, cx, cy), [model.prisms, cx, cy, separate, objectMeshes]);
+  const objectMeshes = useMemo(() => {
+    if (!objectMode) return [];
+    const plain = editableDetailMeshes(model.prisms.filter(p => !p.cladingId), cx, cy, {});
+    const groups = new Map<string, typeof model.prisms>();
+    for (const p of model.prisms) if (p.cladingId) groups.set(p.cladingId, [...(groups.get(p.cladingId) ?? []), p]);
+    const clads = [...groups].flatMap(([id, prisms]) => {
+      const item = cladingItems.find(c => c.id === id);
+      const merged = detail3dMergedMeshes(prisms, cx, cy);
+      return merged.map((m, i) => ({ ...m, key: i === 0 ? `clading:${id}` : `clading:${id}:${m.kind}`, vertices: i === 0 && item ? cladingVertices(item, cladingPpm, cx, cy) : [] }));
+    });
+    return [...plain, ...clads];
+  }, [objectMode, model.prisms, cx, cy, cladingItems, cladingPpm]);
+  const meshes = useMemo(() => objectMode ? objectMeshes : detail3dMergedMeshes(model.prisms, cx, cy), [model.prisms, cx, cy, objectMode, objectMeshes]);
+  const canEditVertices = !!onCladingChange && selectedObject.startsWith("clading:") && !selectedObject.slice(8).includes(":");
   const activeObject = objectMeshes.find(mesh => mesh.key === selectedObject);
   const selectObject = (id: string) => { setSelectedObject(id); setVertexIds([]); setMarquee(false); };
   useEffect(() => {
@@ -339,10 +345,10 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
           onClick={() => { setObjectMode(!objectMode); setSelectedObject(""); setIsolated(false); setVertexMode(false); setVertexIds([]); setMarquee(false); setCladingEdit(initialCladingEdit); }}><MousePointer2 className="h-4 w-4" /></Button>
         {objectMode && <>
           <Select value={selectedObject} onValueChange={selectObject}><SelectTrigger className="h-8 w-44" aria-label="Objek Detail 3D"><SelectValue placeholder="Pilih objek" /></SelectTrigger><SelectContent>
-            {objectMeshes.map((mesh, index) => <SelectItem key={mesh.key} value={mesh.key}>{EXPORT_CATEGORIES.find(category => category.kinds.includes(mesh.kind))?.name.replaceAll("_", " ") ?? mesh.kind} {index + 1}</SelectItem>)}
+            {objectMeshes.filter(mesh => !/^clading:.+:/.test(mesh.key)).map((mesh, index) => <SelectItem key={mesh.key} value={mesh.key}>{EXPORT_CATEGORIES.find(category => category.kinds.includes(mesh.kind))?.name.replaceAll("_", " ") ?? mesh.kind} {mesh.key.startsWith("clading:") ? cladingItems.find(c => `clading:${c.id}` === mesh.key)?.name ?? "" : index + 1}</SelectItem>)}
           </SelectContent></Select>
           <Button size="icon" variant={isolated ? "secondary" : "ghost"} className="h-8 w-8" aria-label={isolated ? "Tampilkan semua objek" : "Isolasi objek"} title={isolated ? "Tampilkan semua objek" : "Isolasi objek"} disabled={!activeObject} aria-pressed={isolated} onClick={() => setIsolated(!isolated)}><Focus className="h-4 w-4" /></Button>
-          <Button size="icon" variant={vertexMode ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Edit vertex" title="Edit vertex" disabled={!activeObject} aria-pressed={vertexMode} onClick={() => { setVertexMode(!vertexMode); setVertexIds([]); setMarquee(false); }}><Move3d className="h-4 w-4" /></Button>
+          <Button size="icon" variant={vertexMode ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Edit vertex" title="Edit vertex" disabled={!canEditVertices} aria-pressed={vertexMode} onClick={() => { setVertexMode(!vertexMode); setVertexIds([]); setMarquee(false); }}><Move3d className="h-4 w-4" /></Button>
           {vertexMode && <>
             <Button size="icon" variant={marquee ? "secondary" : "ghost"} className="h-8 w-8" aria-label="Marquee vertex" title="Marquee vertex" aria-pressed={marquee} onClick={() => setMarquee(!marquee)}><Scan className="h-4 w-4" /></Button>
             <span className="text-xs text-muted-foreground" aria-label="Jumlah vertex terpilih">{vertexIds.length} titik</span>
@@ -350,9 +356,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             <span className="text-xs text-muted-foreground">mm</span>
             <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Terapkan geser vertex" title="Terapkan geser vertex" disabled={!vertexIds.length || !Object.values(offset).every(value => value.trim() !== "" && Number.isFinite(Number(value)))} onClick={() => { moveVertices({ x: Number(offset.x) / 1000, y: Number(offset.y) / 1000, z: Number(offset.z) / 1000 }); setOffset({ x: "0", y: "0", z: "0" }); }}><Check className="h-4 w-4" /></Button>
           </>}
-          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Pulihkan bentuk objek" title="Pulihkan bentuk objek" disabled={!selectedObject || !edits[selectedObject]} onClick={() => { const next = { ...edits }; delete next[selectedObject]; saveEdits(next); }}><RotateCcw className="h-4 w-4" /></Button>
         </>}
-        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Urungkan edit vertex" title="Urungkan edit vertex" disabled={!history.length} onClick={() => { const previous = history.at(-1); if (!previous) return; setHistory(history.slice(0, -1)); if (onVertexEditsChange) onVertexEditsChange(previous); else setLocalEdits(previous); }}><Undo2 className="h-4 w-4" /></Button>
         <span className="ml-auto text-xs text-muted-foreground">{DETAIL_VIEWS.find(preset => preset.value === view)?.label}</span>
       </div>
       {editing && onRoomCeilingChange && <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">
