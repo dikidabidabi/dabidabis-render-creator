@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDetailSection, detailSectionCladingLinks, detailSectionEnabled, detailSectionGridHits, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionFrames, type DetailSectionSketch } from "./detail-section";
+import { buildDetailSection, detailSectionCladingLinks, detailSectionEnabled, detailSectionGridHits, detailSectionGroups, detailSectionHatch, detailSectionElevation, detailSectionFloorDatum, limitDetailSectionFrames, type DetailSectionSketch } from "./detail-section";
 import { DEFAULT_GRID, gridLocalToWorld } from "./structural-grid";
 import { edgeMaterialKey } from "./edge-segments";
 import { section3dFrame, sectionCoords } from "./section-3d";
@@ -128,4 +128,20 @@ test("dua garis horizontal menghubungkan sudut luar rangka hollow, bukan sudut l
     { a: { s: 0.04, h: 0.52 }, b: { s: 2, h: 0.52 } },
   ]);
   assert.equal(detailSectionCladingLinks(faces, [{ ...span, s1: 0.1 }, { ...span, s0: 1.9 }]).length, 0);
+});
+
+test("dinding beton, pelat dan balok yang bertemu menjadi satu bidang tanpa garis pemisah", () => {
+  const groups = detailSectionGroups([
+    { kind: "concrete", s0: 0, s1: 1, bottom: 0, top: 3 },
+    { kind: "slab", s0: 0, s1: 2, bottom: 3, top: 3.15 },
+    { kind: "slab", s0: 1, s1: 1.4, bottom: 2.3, top: 3 },
+  ]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0]?.kind, "concrete");
+  const rings = groups[0]?.polygons.flat() ?? [];
+  const hasWallSlabBoundary = rings.some(ring => ring.some((point, index) => {
+    const next = ring[(index + 1) % ring.length];
+    return next && point.h === 3 && next.h === 3 && ((point.s === 0 && next.s === 1) || (point.s === 1 && next.s === 0));
+  }));
+  assert.equal(hasWallSlabBoundary, false);
 });

@@ -167,8 +167,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
     kind: "clading", outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: floor.base + box.min.z, top: floor.base + box.max.z,
   }], frame), frame))));
   const cladingLinks = detailSectionCladingLinks(faces, cladingSpans);
-  const kinds = [...new Set(faces.map(f => f.kind))];
-  const groups = kinds.map(kind => ({ kind, polygons: mergeCutFaces(faces.filter(f => f.kind === kind)) }));
+  const groups = detailSectionGroups(faces);
   const beyond = clipped.map(p => {
     const ss = p.outer.map(q => sectionCoords(frame, q).s);
     return { kind: p.kind, s0: Math.min(...ss), s1: Math.max(...ss), bottom: p.bottom, top: p.top };
@@ -180,8 +179,25 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   return { groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
 }
 
-export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | null {
+/** Canonical cut material: adjoining parts of one material share a single silhouette. */
+export function detailSectionMaterial(kind: Detail3dKind): Detail3dKind {
   if (["wall", "concept", "parapet"].includes(kind)) return "wall";
   if (["concrete", "column", "slab", "floor", "stair"].includes(kind)) return "concrete";
+  return kind;
+}
+
+/** Union adjoining faces per material so their meeting edges are not stroked. */
+export function detailSectionGroups(faces: Section3dCutFace[]) {
+  const materials = [...new Set(faces.map(face => detailSectionMaterial(face.kind)))];
+  return materials.map(kind => ({
+    kind,
+    polygons: mergeCutFaces(faces.filter(face => detailSectionMaterial(face.kind) === kind)),
+  }));
+}
+
+export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | null {
+  const material = detailSectionMaterial(kind);
+  if (material === "wall") return "wall";
+  if (material === "concrete") return "concrete";
   return null;
 }
