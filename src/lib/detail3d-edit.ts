@@ -6,12 +6,13 @@ import { detail3dPrismGeometry, type Detail3dMesh } from "./level-detail-3d-mesh
 export type VertexOffset = { x: number; y: number; z: number };
 export type Detail3dEdits = Record<string, Record<string, VertexOffset>>;
 export type ModelVertex = { id: string; position: THREE.Vector3; indices: number[] };
-export type DetailView = "iso" | "top" | "bottom" | "south" | "north" | "west" | "east";
+export type DetailView = "persp" | "iso" | "top" | "bottom" | "south" | "north" | "west" | "east";
 export const DETAIL_VIEWS: { value: DetailView; label: string }[] = [
   { value: "south", label: "Depan" }, { value: "east", label: "Kanan" },
   { value: "west", label: "Kiri" }, { value: "north", label: "Belakang" },
   { value: "top", label: "Atas" }, { value: "bottom", label: "Bawah" },
   { value: "iso", label: "Aksonometri" },
+  { value: "persp", label: "Perspektif" },
 ];
 export function viewAxes(view: DetailView) {
   return { x: view !== "east" && view !== "west", y: view !== "south" && view !== "north", z: view !== "top" && view !== "bottom" };

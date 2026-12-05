@@ -106,7 +106,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [vertexMode, setVertexMode] = useState(false);
   const [vertexIds, setVertexIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState(false);
-  const [view, setView] = useState<DetailView>("iso");
+  const [view, setView] = useState<DetailView>("persp");
   const [offset, setOffset] = useState({ x: "0", y: "0", z: "0" });
   const moveVertices = (delta: VertexOffset) => {
     const id = selectedObject.startsWith("clading:") ? selectedObject.slice(8) : "";
@@ -158,16 +158,18 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const span = b ? Math.max(4, b.maxX - b.minX, b.maxY - b.minY) : 10;
   const objectMeshes = useMemo(() => {
     if (!objectMode) return [];
-    const plain = editableDetailMeshes(model.prisms.filter(p => !p.cladingId), cx, cy, {});
+    // Isolasi clading: objek lain dianggap tidak ada agar edit tetap ringan.
+    const isoClading = isolated && /^clading:[^:]+$/.test(selectedObject) ? selectedObject.slice(8) : "";
+    const plain = isoClading ? [] : editableDetailMeshes(model.prisms.filter(p => !p.cladingId), cx, cy, {});
     const groups = new Map<string, typeof model.prisms>();
-    for (const p of model.prisms) if (p.cladingId) groups.set(p.cladingId, [...(groups.get(p.cladingId) ?? []), p]);
+    for (const p of model.prisms) if (p.cladingId && (!isoClading || p.cladingId === isoClading)) groups.set(p.cladingId, [...(groups.get(p.cladingId) ?? []), p]);
     const clads = [...groups].flatMap(([id, prisms]) => {
       const item = cladingItems.find(c => c.id === id);
       const merged = detail3dMergedMeshes(prisms, cx, cy);
       return merged.map((m, i) => ({ ...m, key: i === 0 ? `clading:${id}` : `clading:${id}:${m.kind}`, vertices: i === 0 && item ? cladingVertices(item, cladingPpm, cx, cy) : [] }));
     });
     return [...plain, ...clads];
-  }, [objectMode, model.prisms, cx, cy, cladingItems, cladingPpm]);
+  }, [objectMode, model.prisms, cx, cy, cladingItems, cladingPpm, isolated, selectedObject]);
   const meshes = useMemo(() => objectMode ? objectMeshes : detail3dMergedMeshes(model.prisms, cx, cy), [model.prisms, cx, cy, objectMode, objectMeshes]);
   const canEditVertices = !!onCladingChange && selectedObject.startsWith("clading:") && !selectedObject.slice(8).includes(":");
   const activeObject = objectMeshes.find(mesh => mesh.key === selectedObject);
@@ -196,11 +198,14 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [shots, setShots] = useState<Shot[]>([]);
   const targetY = model.wallHeight * 0.35;
   const setCamera = (preset: DetailView) => {
+    const projectionChanged = (preset === "persp") !== (view === "persp");
     setView(preset);
+    if (projectionChanged) { setViewKey(k => k + 1); return; }
     const h = r3f.current;
     if (!h) return;
     const d = camDist * 1.3;
     const pos: Record<DetailView, [number, number, number]> = {
+      persp: [camDist * 0.7, camDist * 1.1, camDist * 0.9],
       iso: [camDist * 0.7, camDist * 1.1, camDist * 0.9],
       top: [0, d * 1.2, 0.001],
       bottom: [0, -d * 1.2, 0.001],
@@ -332,7 +337,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               <DropdownMenuItem onSelect={() => void exportModel("glb")}>glTF Binary (.glb)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setView("iso"); setViewKey((k) => k + 1); }} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setView("persp"); setViewKey((k) => k + 1); }} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
           <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => setFullscreen((f) => !f)} aria-label={fullscreen ? "Perkecil" : "Layar penuh"} title={fullscreen ? "Perkecil" : "Layar penuh"}>
@@ -370,7 +375,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
           </div>
         ) : (
-          <Canvas key={viewKey} orthographic shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={{ position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
+          <Canvas key={`${viewKey}:${view === "persp" ? "p" : "o"}`} orthographic={view !== "persp"} shadows={!(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
             <ambientLight intensity={0.55} />
             <hemisphereLight args={["#ffffff", "#c9c2b8", 0.7]} />
@@ -440,7 +445,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               </DropdownMenu>
             </Html>)}
             {!objectMode && canEditClading && onCladingChange && <CladingEditor items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} onPreview={setCladingPreview} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
-            <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping enableRotate={!marquee && view === "iso"} />
+            <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping enableRotate={!marquee && (view === "iso" || view === "persp")} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
         )}
