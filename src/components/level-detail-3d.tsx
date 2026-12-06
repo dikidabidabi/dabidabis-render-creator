@@ -144,7 +144,11 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const previewModel = useMemo(() => cladingPreview && stableInput ? buildLevelDetail3d({ ...stableInput, clading: cladingPreview }) : rawModel, [cladingPreview, stableInput, rawModel]);
   // Warna lantai mati: lantai bersih tanpa warna ruang.
   const model = useMemo(
-    () => (floorColor ? previewModel : { ...previewModel, prisms: previewModel.prisms.map((p) => (p.kind === "floor" ? { ...p, color: DETAIL3D_CLEAN_FLOOR } : p)) }),
+    () => {
+      // Rangka plafon & clading hanya tampil di slide Potongan 3D / Detail potongan.
+      const prisms = previewModel.prisms.filter((p) => p.kind !== "ceilingFrame" && p.kind !== "cladingFrame");
+      return { ...previewModel, prisms: floorColor ? prisms : prisms.map((p) => (p.kind === "floor" ? { ...p, color: DETAIL3D_CLEAN_FLOOR } : p)) };
+    },
     [previewModel, floorColor],
   );
   const [fullscreen, setFullscreen] = useState(false);
