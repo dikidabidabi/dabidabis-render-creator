@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] 3D Object: bentuk solid tanpa rangka, material bawaan/manual, kotak dan garis bidang tertutup.
+- [ ] 3D Object: operasi clading, copy/instance/paste, geser/extrude, isolasi dan vertex XYZ.
+- [ ] 3D Object: tampil bermaterial pada denah, detail, Detail potongan dan Potongan 3D; uji geometri dan alur layar.
+
 - [x] Detail 3D: pilih objek terpisah, warna seleksi, isolasi dan tujuh arah pandang.
 - [x] Detail 3D: edit titik XYZ khusus clading, marquee multi-titik; ikut denah/potongan; tes logika lulus, layar dan stylus fisik belum diuji.
 

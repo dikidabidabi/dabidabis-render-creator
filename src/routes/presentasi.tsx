@@ -94,6 +94,7 @@ import { type Floor, FLOOR_THICKNESS_MM } from "@/lib/floors";
 import { type Ramp, tessellateReference, offsetPolyline, polylineLength, pointAtArcLength, computeBordesArcs } from "@/lib/ramps";
 import { type Stair, stairPlanGeometry } from "@/lib/stairs";
 import { normalizeClading, type Clading } from "@/lib/clading";
+import { Object3dPlan } from "@/components/object3d-plan";
 import { cladingPlanCut } from "@/lib/clading-ops";
 import { buildBubbleGraph, type RoomNode, type RoomLink } from "@/lib/adjacency";
 import { buildVerticalLinks, VERTICAL_LINK_RADIUS_M } from "@/lib/vertical-circulation";
@@ -6286,6 +6287,7 @@ function OrientedDetailBody({ slide, sourceSketch, rotation }: { slide: DetailSl
           {keyPlanLayers.map((layer) => (
             <polygon key={`key-room-${layer.id}`} points={layer.points.map((point) => `${point.x},${point.y}`).join(" ")} fill={isVoid(layer.name) ? "#ffffff" : "#eeeeea"} stroke="#777777" strokeWidth={Math.max(keyPlanW, keyPlanH) * 0.0014} />
           ))}
+          <Object3dPlan items={normalizeClading(sourceSketch.clading).filter(item => item.levelId === level.id)} pxPerM={pxPerM} sw={Math.max(keyPlanW, keyPlanH)} />
           <MaterialEdges
             lines={keyPlanLines}
             segmentationLines={sourceSketch.lines ?? []}
@@ -7240,6 +7242,7 @@ function LevelBody({ slide }: { slide: Extract<Slide, { kind: "level" }> }) {
           })()}
           {/* Material dinding ditempatkan setelah seluruh warna, garis ruang,
               dan notasi denah agar tidak pernah tertutup perimeter ruang. */}
+          <Object3dPlan items={normalizeClading(sketch.clading).filter(item => item.levelId === level.id)} pxPerM={pxPerM} sw={sw} />
           <MaterialEdges
             lines={lines}
             segmentationLines={sketch.lines ?? []}
@@ -8691,9 +8694,10 @@ function DetailVoidNotation({
 /** Clading cut at the 1 m plan plane: shell and hollow frame filled, uncut parts as outline. */
 function DetailCladingCut({ items, pxPerM, sw }: { items: Clading[]; pxPerM: number; sw: number }) {
   if (!items.length) return null;
-  const cut = cladingPlanCut(items, pxPerM);
+  const cut = cladingPlanCut(items.filter(item => item.entity !== "object3d"), pxPerM);
   const d = (rings: { x: number; y: number }[][]) => rings.map((r) => `M ${r.map((p) => `${p.x} ${p.y}`).join(" L ")} Z`).join(" ");
   return <g data-detail-clading="true">
+    <Object3dPlan items={items} pxPerM={pxPerM} sw={sw} />
     {cut.below.length > 0 && <path d={d(cut.below)} fill="none" stroke="var(--clading-plan-ink)" strokeWidth={sw * 0.0003} />}
     {cut.above.length > 0 && <path d={d(cut.above)} fill="none" stroke="var(--clading-plan-ink)" strokeWidth={sw * 0.0003} strokeDasharray={`${sw * 0.003} ${sw * 0.002}`} />}
     {cut.skin.length > 0 && <path data-clading-skin="true" d={d(cut.skin)} fill="var(--clading-plan-fill)" stroke="var(--clading-plan-ink)" strokeWidth={sw * 0.0004} />}

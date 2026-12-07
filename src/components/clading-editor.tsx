@@ -22,6 +22,7 @@ import {
   type Clading,
   type CladingFace,
 } from "@/lib/clading";
+import { Object3dMaterialPicker } from "@/components/object3d-material-picker";
 import { sameSide, segmentFaces } from "@/lib/clading-solid";
 
 export type CladingEditState = {
@@ -62,13 +63,13 @@ export function CladingEditPanel({
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
       <Box className="h-4 w-4 text-primary" />
-      <span>Clading</span>
+      <span>{selected?.entity === "object3d" ? "3D Object" : "Clading / 3D Object"}</span>
       <Select
         value={selected?.id ?? ""}
         onValueChange={(id) => setState({ ...state, id, face: null, faces: [] })}
       >
-        <SelectTrigger aria-label="Pilih clading" className="h-8 w-40">
-          <SelectValue placeholder="Pilih clading" />
+        <SelectTrigger aria-label="Pilih clading atau 3D Object" className="h-8 w-40">
+          <SelectValue placeholder="Pilih objek" />
         </SelectTrigger>
         <SelectContent>
           {items.map((c) => (
@@ -78,6 +79,7 @@ export function CladingEditPanel({
           ))}
         </SelectContent>
       </Select>
+      {selected?.entity === "object3d" && <Object3dMaterialPicker value={selected.material ?? "beton"} onChange={material => onChange(items.map(item => item.id === selected.id ? { ...item, material } : item))} />}
       <div className="flex gap-1" role="group" aria-label="Mode clading">
         <Button
           size="icon"

@@ -66,7 +66,7 @@ export function syncCladingInstances(prev: Clading[], next: Clading[]): Clading[
   for (const edited of next) {
     if (!edited.linkId || done.has(edited.linkId)) continue;
     const old = before.get(edited.id);
-    if (!old || old === edited || cladingShapeDelta(old, edited)) continue;
+    if (!old || old === edited || (cladingShapeDelta(old, edited) && old.material === edited.material)) continue;
     done.add(edited.linkId);
     result.forEach((sib, i) => {
       if (sib.id === edited.id || sib.linkId !== edited.linkId) return;
@@ -75,7 +75,7 @@ export function syncCladingInstances(prev: Clading[], next: Clading[]): Clading[
         B0 = ref.boxes[0];
       if (!A0 || !B0) return;
       const moved = moveClading(edited, B0.min.x - A0.min.x, B0.min.y - A0.min.y, B0.min.z - A0.min.z);
-      result[i] = { ...sib, boxes: moved.boxes };
+      result[i] = { ...sib, boxes: moved.boxes, ...(edited.entity === "object3d" ? { entity: edited.entity, material: edited.material ?? "beton" } : {}) };
     });
   }
   return result;
@@ -104,11 +104,13 @@ export function pasteClading(
     if (linkId && !src.linkId) result = result.map((c) => (c.id === src.id ? { ...c, linkId } : c));
     const moved = moveClading(src, shift, 0, 0);
     const copy: Clading = {
+      ...structuredClone(src),
       id: makeId(),
       name: `${src.name} ${clip.linked ? "(instance)" : "(salinan)"}`,
       levelId,
       boxes: moved.boxes,
     };
+    delete copy.linkId;
     result.push(linkId ? { ...copy, linkId } : copy);
   }
   return result;

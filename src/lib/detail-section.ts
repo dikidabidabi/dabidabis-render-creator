@@ -156,14 +156,14 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
       ceilingDimensions.push({ s: (face.s0 + face.s1) / 2, base: floor.base, head: floor.base + face.bottom });
     }
     for (const p of parts) {
-      if (floor.copy > 0 && (p.kind === "clading" || p.kind === "cladingFrame")) continue;
+      if (floor.copy > 0 && p.cladingId) continue;
       prisms.push({ ...p, bottom: p.bottom + floor.base, top: p.top + floor.base, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + floor.base, min: p.soffit.min + floor.base } } : {}) });
     }
   });
   const clipped = limitDetailSectionFrames(prisms, frame); // already clipped at the cut plane per level
   const faces = sectionCutFaces(clipped, frame);
   // Scope links to each physical box intersection, never across independent clading items.
-  const cladingSpans = floors.filter(floor => floor.copy === 0).flatMap(floor => ((sketch.clading ?? []) as Clading[]).filter(item => item.levelId === floor.levelId).flatMap(item => item.boxes.flatMap(box => sectionCutFaces(clipPrismsToSection([{
+  const cladingSpans = floors.filter(floor => floor.copy === 0).flatMap(floor => ((sketch.clading ?? []) as Clading[]).filter(item => item.levelId === floor.levelId && item.entity !== "object3d").flatMap(item => item.boxes.flatMap(box => sectionCutFaces(clipPrismsToSection([{
     kind: "clading", outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: floor.base + box.min.z, top: floor.base + box.max.z,
   }], frame), frame))));
   const cladingLinks = detailSectionCladingLinks(faces, cladingSpans);

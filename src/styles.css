@@ -53,6 +53,12 @@
   --clading-selection: #e12d37;
   --clading-plan-fill: #c9b79e;
   --clading-plan-ink: #5b4a38;
+  --object3d-beton: #f4f3ef;
+  --object3d-dinding: #ffffff;
+  --object3d-tanah: #a09c83;
+  --object3d-kayu: #b89a70;
+  --object3d-besi: #909da3;
+  --object3d-custom: #b8c5bd;
   --architectural-background-light: color-mix(in srgb, #d5e9e7 80%, white);
   --architectural-background-deep: color-mix(in srgb, #bedbd8 80%, white);
   --architectural-background-radial-light: color-mix(in srgb, var(--architectural-background-light) 12.25%, white);

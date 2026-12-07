@@ -1,4 +1,5 @@
 import { slopeCladingPrisms } from "./clading-height";
+import { object3dMaterialKind } from "./object3d-material";
 import type { Clading, CladingBox } from "./clading";
 import type { Detail3dPrism } from "./level-detail-3d";
 import { boxOutline, clipOutline, ringArea, solidFaces, type CladingPoint } from "./clading-solid";
@@ -28,6 +29,13 @@ export function polygonCladingPrisms(
   ];
   for (const item of items) {
     currentId = item.id;
+    if (item.entity === "object3d") {
+      for (const box of item.boxes) {
+        const solid: Detail3dPrism = { kind: object3dMaterialKind(item.material), cladingId: item.id, outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: box.min.z - elevation, top: box.max.z - elevation };
+        prisms.push(...slopeCladingPrisms([solid], box, ppm, elevation));
+      }
+      continue;
+    }
     if (item.boxes.some(box => box.heights)) {
       for (const box of item.boxes) {
         const plain = { min: box.min, max: box.max, ...(box.points ? { points: box.points } : {}) };

@@ -27,6 +27,9 @@ export type Clading = {
   boxes: CladingBox[];
   /** Shared by linked instances; edits to one shape propagate to the others. */
   linkId?: string;
+  /** Solid objects share the editing cage, never the shell/frame construction. */
+  entity?: "object3d";
+  material?: string;
 };
 export type CladingFace = {
   box: CladingBox;
@@ -59,6 +62,7 @@ export function normalizeClading(value: unknown): Clading[] {
             name: typeof c.name === "string" ? c.name : "Clading",
             levelId: c.levelId,
             boxes,
+            ...(c.entity === "object3d" ? { entity: "object3d" as const, material: typeof c.material === "string" && c.material.trim() ? c.material.trim() : "beton" } : {}),
             ...(typeof c.linkId === "string" && c.linkId ? { linkId: c.linkId } : {}),
           },
         ]
@@ -77,7 +81,7 @@ export function mergeClading(items: Clading[], ppm: number): Clading[] {
       for (let j = i + 1; j < result.length; j++) {
         const a = result[i],
           b = result[j];
-        if (!a || !b || a.levelId !== b.levelId) continue;
+        if (!a || !b || a.levelId !== b.levelId || a.entity !== b.entity || a.material !== b.material) continue;
         const touching = a.boxes.some((u) =>
           b.boxes.some((v) => {
             if (
@@ -124,6 +128,10 @@ export function mergeClading(items: Clading[], ppm: number): Clading[] {
   return result;
 }
 export const cladingFaces = solidFaces;
+export function createObject3d(id: string, levelId: string, points: CladingPoint[], bottom: number, height: number, material = "beton"): Clading | null {
+  if (!validOutline(points) || !Number.isFinite(bottom) || !Number.isFinite(height) || height <= 0) return null;
+  return { id, levelId, name: "3D Object", entity: "object3d", material: material.trim() || "beton", boxes: [outlineBox(points, bottom, bottom + height)] };
+}
 export const cladingPrisms = polygonCladingPrisms;
 export function snapCladingDistance(distance: number, gridStep: number): number {
   return Number.isFinite(distance) && Number.isFinite(gridStep) && gridStep > 0

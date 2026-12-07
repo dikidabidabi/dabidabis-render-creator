@@ -11,16 +11,23 @@ import {
   Link2,
   ClipboardPaste,
   Unlink,
+  Spline,
+  Check,
+  X,
+  ArrowUpFromLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { boxOutline, editCladingPoint, moveClading, type Clading } from "@/lib/clading";
+import { Object3dMaterialPicker } from "@/components/object3d-material-picker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cladingFaces, extrudeCladingFaces, snapCladingDistance } from "@/lib/clading";
 import { moveCladingPoints } from "@/lib/clading-ops";
 
 export type CladingPointSelection = { id: string; boxIndex: number; index: number };
-export type CladingPlanMode = "draw" | "move" | "add" | "delete";
+export type CladingPlanMode = "draw" | "polygon" | "move" | "add" | "delete";
 export function CladingTool({
   items,
   height,
@@ -38,6 +45,7 @@ export function CladingTool({
   onPaste,
   pasteLabel,
   ppm,
+  objectMode = false, material = "beton", onMaterial, onClosePolygon, onCancelPolygon, polygonCount = 0,
 }: {
   items: Clading[];
   height: string;
@@ -55,12 +63,17 @@ export function CladingTool({
   onPaste: (() => void) | null;
   pasteLabel: string;
   ppm: number;
+  objectMode?: boolean; material?: string; onMaterial?: (value: string) => void;
+  onClosePolygon?: () => void; onCancelPolygon?: () => void; polygonCount?: number;
 }) {
   const [dx, setDx] = useState("0"),
     [dy, setDy] = useState("0"),
     [mx, setMx] = useState("0"),
     [my, setMy] = useState("0"),
     [mz, setMz] = useState("0");
+  const [extrudeAxis, setExtrudeAxis] = useState("z+");
+  const [extrudeDistance, setExtrudeDistance] = useState("0.5");
+  const noun = objectMode ? "3D Object" : "clading";
   const primary = selection[0];
   const item = items.find((c) => c.id === primary?.id),
     box = primary && item?.boxes[primary.boxIndex],
@@ -79,6 +92,7 @@ export function CladingTool({
   );
   return (
     <div className="space-y-3">
+      {objectMode && onMaterial && <Object3dMaterialPicker value={active?.material ?? material} onChange={value => active ? onChange(items.map(c => c.id === active.id ? { ...c, material: value } : c)) : onMaterial(value)} />} 
       <div className="grid grid-cols-2 gap-2">
         <Label className="space-y-1 text-xs">
           Tinggi (m)
@@ -103,12 +117,14 @@ export function CladingTool({
         </Label>
       </div>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Edit titik clading">
-        {modeButton("draw", "Gambar clading", Box)}
+        {modeButton("draw", `Gambar kotak ${noun}`, Box)}
+        {objectMode && modeButton("polygon", "Garis bidang tertutup", Spline)}
         {modeButton("move", "Edit titik clading", MousePointer2)}
         {modeButton("add", "Tambah titik clading", Plus)}
         {modeButton("delete", "Hapus titik clading", Minus)}
       </div>
-      {mode !== "draw" && (
+      {mode === "polygon" && <div className="flex items-center gap-2"><span className="text-xs">{polygonCount} titik</span><Button size="icon" variant="outline" aria-label="Tutup bidang" title="Tutup bidang" disabled={polygonCount < 3} onClick={onClosePolygon}><Check className="h-4 w-4" /></Button><Button size="icon" variant="ghost" aria-label="Batalkan bidang" title="Batalkan bidang" onClick={onCancelPolygon}><X className="h-4 w-4" /></Button></div>}
+      {mode !== "draw" && mode !== "polygon" && (
         <>
           <div className="text-xs text-muted-foreground">
             {selection.length > 1
@@ -177,7 +193,7 @@ export function CladingTool({
       )}
       <div className="space-y-2 rounded-md border border-border p-2">
         <div className="text-xs font-medium">
-          {active ? `Clading terpilih: ${active.name}` : "Pilih clading dari daftar"}
+          {active ? `${noun} terpilih: ${active.name}` : `Pilih ${noun} dari daftar`}
         </div>
         <div className="grid grid-cols-3 gap-2">
           {(
@@ -217,8 +233,19 @@ export function CladingTool({
           }}
         >
           <Move className="mr-1 h-3.5 w-3.5" />
-          Geser clading
+          Geser {noun}
         </Button>
+        {objectMode && <div className="flex flex-wrap items-center gap-2">
+          <Select value={extrudeAxis} onValueChange={setExtrudeAxis}><SelectTrigger className="h-8 w-20" aria-label="Arah extrude"><SelectValue /></SelectTrigger><SelectContent>{["x+", "x-", "y+", "y-", "z+", "z-"].map(axis => <SelectItem key={axis} value={axis}>{axis.toUpperCase()}</SelectItem>)}</SelectContent></Select>
+          <Input className="h-8 w-20" aria-label="Jarak extrude 3D Object (m)" type="number" value={extrudeDistance} onChange={event => setExtrudeDistance(event.target.value)} />
+          <Button size="icon" variant="outline" aria-label="Extrude 3D Object" title="Extrude 3D Object" disabled={!active} onClick={() => {
+            if (!active) return;
+            const axis = extrudeAxis[0], sign = extrudeAxis.endsWith("+") ? 1 : -1;
+            const faces = cladingFaces(active.boxes).filter(face => axis === "z" ? face.axis === "z" && face.sign === sign : face.normal && (axis === "x" ? face.normal.x * sign : face.normal.y * sign) > 0.99);
+            const distance = snapCladingDistance(Number(extrudeDistance), 8 / ppm);
+            onChange(items.map(item => item.id === active.id ? extrudeCladingFaces(item, faces, distance, ppm) : item));
+          }}><ArrowUpFromLine className="h-4 w-4" /></Button>
+        </div>}
         <div className="grid grid-cols-3 gap-1">
           <Button size="sm" variant="outline" disabled={!active} onClick={() => active && onCopy(active, false)}>
             <Copy className="mr-1 h-3.5 w-3.5" />
@@ -236,7 +263,7 @@ export function CladingTool({
         <div className="text-[11px] text-muted-foreground">{pasteLabel}</div>
       </div>
       <div className="text-xs font-medium text-muted-foreground">
-        Item 3D · Clading ({items.length})
+        Item 3D · {objectMode ? "3D Object" : "Clading"} ({items.length})
       </div>
       {items.map((c) => (
         <div key={c.id} className="flex items-center gap-1">

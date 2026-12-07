@@ -666,7 +666,7 @@ export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number
       const dz = base + c * height;
       for (const p of model.prisms) {
         // Clading hanya ada pada level penempatannya, tidak ikut salinan tipikal.
-        if (c > 0 && (p.kind === "clading" || p.kind === "cladingFrame")) continue;
+        if (c > 0 && p.cladingId) continue;
         prisms.push({ ...p, bottom: p.bottom + dz, top: p.top + dz, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + dz, min: p.soffit.min + dz } } : {}) });
       }
       if (c === 0) for (const w of model.windows) windows.push({ ...w, sill: w.sill + dz, head: w.head + dz });

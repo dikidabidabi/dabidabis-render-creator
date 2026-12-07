@@ -134,8 +134,9 @@ import { buildDxf, downloadDxf } from "@/lib/dxf-export";
 import { buildSectionDxf } from "@/lib/section-dxf";
 import { CompetitionPanelTool } from "@/components/competition-panel-tool";
 import { CladingTool, type CladingPlanMode, type CladingPointSelection } from "@/components/clading-tool";
-import { addCladingPoint, boxOutline, editCladingPoint, mergeClading, normalizeClading, type Clading } from "@/lib/clading";
+import { addCladingPoint, createObject3d, boxOutline, editCladingPoint, mergeClading, normalizeClading, type Clading } from "@/lib/clading";
 import { moveCladingPoints, pasteClading, syncCladingInstances, type CladingClipboard } from "@/lib/clading-ops";
+import { object3dMaterialToken } from "@/lib/object3d-material";
 import { normalizeCompetitionPanels, type CompetitionPanelSettings } from "@/lib/competition-panels";
 import { drawOsmTiles, nominatimSearch, worldToGeo, type Geo, DEFAULT_GEO } from "@/lib/geo";
 import { takePendingTenderExec } from "@/lib/tender-exec";
@@ -2859,6 +2860,9 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
   const hasGeoPin = !!sketch.geo && Number.isFinite(Number(sketch.geo.lat)) && Number.isFinite(Number(sketch.geo.lon));
 
   const [tool, setTool] = useState<"line" | "rect" | "polyline" | "erase" | "edit" | "section" | "separasi" | "grid" | "pick" | "door" | "window" | "circle" | "trim" | "offset" | "floor" | "atap" | "tangga" | "move" | "mirror" | "parking" | "ramp" | "aksis" | "jalan" | "iluanalisa" | "imageReference" | "pendetailan" | "panelSayembara" | "clading">("line");
+  const [object3dMode, setObject3dMode] = useState(false);
+  const [object3dMaterial, setObject3dMaterial] = useState("beton");
+  const [object3dDraft, setObject3dDraft] = useState<Point[]>([]);
   const [cladingHeightInput, setCladingHeightInput] = useState("3");
   const [cladingOffsetInput, setCladingOffsetInput] = useState("0");
   const [cladingPlanMode, setCladingPlanMode] = useState<CladingPlanMode>("draw");
@@ -2868,6 +2872,14 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
   const [cladingActiveId, setCladingActiveId] = useState<string | null>(null);
   const [cladingClipboard, setCladingClipboard] = useState<CladingClipboard | null>(null);
   const commitClading = (next: Clading[]) => onChange({ clading: syncCladingInstances(sketch.clading ?? [], next) });
+  const closeObject3dPolygon = (points = object3dDraft) => {
+    if (!activeLvlId) return;
+    const item = createObject3d(`OBJ${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, activeLvlId, points, Number(cladingOffsetInput) || 0, Number(cladingHeightInput) || 3, object3dMaterial);
+    if (!item) { toast.error("Bidang harus memiliki minimal 3 titik dan tidak berpotongan sendiri"); return; }
+    item.name = `3D Object ${(sketch.clading ?? []).filter(c => c.entity === "object3d").length + 1}`;
+    pushHistory(); commitClading(mergeClading([...(sketch.clading ?? []), item], pxPerMeter));
+    setCladingActiveId(item.id); setObject3dDraft([]);
+  };
   // ===== Image Reference (JPG) =====
   const imageReferenceInputRef = useRef<HTMLInputElement>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
@@ -6445,6 +6457,13 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
     // ===== Atap (pelana / limasan): footprint + bubungan & jurai =====
     {
       const cladingList = (sketch.clading ?? []).filter((item) => item.levelId === activeLvlId);
+      if (object3dDraft.length && tool === "clading" && object3dMode) {
+        ctx.save(); ctx.translate(view.tx, view.ty); ctx.rotate(view.r); ctx.scale(view.s, view.s);
+        ctx.strokeStyle = getComputedStyle(canvas).getPropertyValue("--clading-selection").trim(); ctx.lineWidth = 2 / view.s;
+        ctx.beginPath(); object3dDraft.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)); ctx.stroke();
+        for (const point of object3dDraft) { ctx.beginPath(); ctx.arc(point.x, point.y, 4 / view.s, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
+        ctx.restore();
+      }
       if (cladingList.length > 0) {
         ctx.save();
         ctx.translate(view.tx, view.ty);
@@ -6460,7 +6479,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
             ctx.closePath();
           }
-          ctx.fillStyle = cladingTokens.getPropertyValue("--clading-plan-fill").trim();
+          ctx.fillStyle = cladingTokens.getPropertyValue(item.entity === "object3d" ? object3dMaterialToken(item.material) : "--clading-plan-fill").trim();
           ctx.globalAlpha = 0.45;
           ctx.fill("nonzero");
           ctx.globalAlpha = 1;
@@ -6473,7 +6492,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             ctx.font = `600 ${12 / view.s}px Manrope, sans-serif`;
             ctx.fillText(item.linkId ? `${item.name} ⛓` : item.name, first.min.x + 4 / view.s, first.min.y + 14 / view.s);
           }
-          if (tool === "clading" && cladingPlanMode !== "draw") item.boxes.forEach((box, boxIndex) => {
+          if (tool === "clading" && cladingPlanMode !== "draw" && cladingPlanMode !== "polygon") item.boxes.forEach((box, boxIndex) => {
             boxOutline(box).forEach((point, index) => {
               const selected = cladingPointSelection.some((sel) => sel.id === item.id && sel.boxIndex === boxIndex && sel.index === index);
               ctx.beginPath(); ctx.arc(point.x, point.y, (selected ? 6 : 4.5) / view.s, 0, Math.PI * 2);
@@ -7782,7 +7801,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       drawAxisPath([drawing.a, drawing.b], "rgba(63,63,70,0.55)", [], Math.max(2, wpx));
       drawAxisPath([drawing.a, drawing.b], "rgba(250,250,250,0.9)", [6, 6], 1.0);
     }
-  }, [size, lines, drawing, hover, layers, tool, sketch.clading, cladingPlanMode, cladingPointSelection, cladingMarquee, cladingActiveId, lineKind, pendingCurve, polyDraft, pxPerMeter, isLineLocked, view, editHover, addPointPreview, levels, activeLvlId, editMode, sketch.geo, sketch.sectionCuts, sketch.edgeAttrs, sketch.doors, sketch.windows, sketch.circles, sketch.floors, sketch.parkingAreas, sketch.ramps, sketch.stairs, sketch.imageReferences, sketch.axes, sketch.roads, sketch.illustrations, sketch.illustrationLayer, iluDraft, iluKind, iluColor, iluText, iluStrokeArrowDashed, iluStrokeArrow, iluStrokeCircleDashed, iluCircleFillAlpha, iluZoneHatch, iluNodeSize, iluSub, aksisDraft, aksisSub, jalanDraft, jalanSub, jalanWidthM, jalanOffsetEnabled, parkingStallsActive, parkingDiffableInfo, parkingDraft, parkingSubTool, floorDraft, floorMode, floorEditSub, floorVertexDrag, floorVoidDraft, doorDraft, doorLeaves, doorType, doorSlideDirection, doorFoldingSideMode, doorFoldingSide, doorFoldingLeafCount, doorWidthCm, doorEditMode, selectedDoorId, windowDraft, windowLeaves, windowWidthCm, windowKind, windowDividerSpacingCm, windowEndToleranceCm, windowEditMode, selectedWindowId, tileTick, imageTick, onTileLoad, grid, clipDraft, colMarquee, gridEditMode, primaryGrid, gridExtras, editGridIdx, circleDraft, mmGridRotRad, mmPivot, hasMmPivot, structGridRotRad, moveSel, moveMarquee, pickMarquee, pickMaterial, selectedEditVertices, selectedFloorEditVertices, editVertexMarquee, floorVertexMarquee, sectionSub, sectionEndpointDrag, rampDraft, rampSub, rampSelectedId, pinMoveMode, pinDrag, sketch.roofs, roofSub, roofSelectedId, roofKind, stairKind, stairSub, stairSelectedId, stairWidthM, stairSteps, stairLanding, stairOffsetM, stairInnerRadiusM, stairRotationDeg, freeStairDraft, stairOffsetSide, imageReferenceSelectedId, imageReferenceSub, imageCalibrationPoints]);
+  }, [size, lines, drawing, hover, layers, tool, sketch.clading, object3dDraft, object3dMode, cladingPlanMode, cladingPointSelection, cladingMarquee, cladingActiveId, lineKind, pendingCurve, polyDraft, pxPerMeter, isLineLocked, view, editHover, addPointPreview, levels, activeLvlId, editMode, sketch.geo, sketch.sectionCuts, sketch.edgeAttrs, sketch.doors, sketch.windows, sketch.circles, sketch.floors, sketch.parkingAreas, sketch.ramps, sketch.stairs, sketch.imageReferences, sketch.axes, sketch.roads, sketch.illustrations, sketch.illustrationLayer, iluDraft, iluKind, iluColor, iluText, iluStrokeArrowDashed, iluStrokeArrow, iluStrokeCircleDashed, iluCircleFillAlpha, iluZoneHatch, iluNodeSize, iluSub, aksisDraft, aksisSub, jalanDraft, jalanSub, jalanWidthM, jalanOffsetEnabled, parkingStallsActive, parkingDiffableInfo, parkingDraft, parkingSubTool, floorDraft, floorMode, floorEditSub, floorVertexDrag, floorVoidDraft, doorDraft, doorLeaves, doorType, doorSlideDirection, doorFoldingSideMode, doorFoldingSide, doorFoldingLeafCount, doorWidthCm, doorEditMode, selectedDoorId, windowDraft, windowLeaves, windowWidthCm, windowKind, windowDividerSpacingCm, windowEndToleranceCm, windowEditMode, selectedWindowId, tileTick, imageTick, onTileLoad, grid, clipDraft, colMarquee, gridEditMode, primaryGrid, gridExtras, editGridIdx, circleDraft, mmGridRotRad, mmPivot, hasMmPivot, structGridRotRad, moveSel, moveMarquee, pickMarquee, pickMaterial, selectedEditVertices, selectedFloorEditVertices, editVertexMarquee, floorVertexMarquee, sectionSub, sectionEndpointDrag, rampDraft, rampSub, rampSelectedId, pinMoveMode, pinDrag, sketch.roofs, roofSub, roofSelectedId, roofKind, stairKind, stairSub, stairSelectedId, stairWidthM, stairSteps, stairLanding, stairOffsetM, stairInnerRadiusM, stairRotationDeg, freeStairDraft, stairOffsetSide, imageReferenceSelectedId, imageReferenceSub, imageCalibrationPoints]);
 
 
   const getScreenPos = (e: React.PointerEvent): Point => {
@@ -8593,11 +8612,18 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       return;
     }
 
+    if (tool === "clading" && object3dMode && cladingPlanMode === "polygon") {
+      const point = snapPointToMillimeterGrid(getWorldPosRaw(e), true);
+      const first = object3dDraft[0];
+      if (first && object3dDraft.length >= 3 && Math.hypot(first.x - point.x, first.y - point.y) * view.s <= 14) closeObject3dPolygon();
+      else setObject3dDraft(previous => [...previous, point]);
+      return;
+    }
     // Geser pin map — prioritas paling atas saat mode aktif.
-    if (tool === "clading" && cladingPlanMode !== "draw") {
+    if (tool === "clading" && cladingPlanMode !== "draw" && cladingPlanMode !== "polygon") {
       const raw = getWorldPosRaw(e), tolerance = 14 / view.s;
       let hit: CladingPointSelection | null = null, best = tolerance;
-      for (const item of (sketch.clading ?? []).filter(c => c.levelId === activeLvlId)) item.boxes.forEach((box, boxIndex) => {
+      for (const item of (sketch.clading ?? []).filter(c => c.levelId === activeLvlId && (c.entity === "object3d") === object3dMode)) item.boxes.forEach((box, boxIndex) => {
         const points = boxOutline(box);
         points.forEach((point, index) => {
           const candidate = cladingPlanMode === "add" ? projectOnSegment(raw, point, points[(index + 1) % points.length] ?? point) : point;
@@ -11174,7 +11200,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       const x0 = Math.min(m.start.x, m.cur.x), x1 = Math.max(m.start.x, m.cur.x), y0 = Math.min(m.start.y, m.cur.y), y1 = Math.max(m.start.y, m.cur.y);
       if (Math.hypot(m.cur.x - m.start.x, m.cur.y - m.start.y) * view.s <= 4) { if (!m.additive) setCladingPointSelection([]); endPointer(e); return; }
       const picked: CladingPointSelection[] = [];
-      for (const item of (sketch.clading ?? []).filter(c => c.levelId === activeLvlId)) item.boxes.forEach((box, boxIndex) => boxOutline(box).forEach((p, index) => {
+      for (const item of (sketch.clading ?? []).filter(c => c.levelId === activeLvlId && (c.entity === "object3d") === object3dMode)) item.boxes.forEach((box, boxIndex) => boxOutline(box).forEach((p, index) => {
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) picked.push({ id: item.id, boxIndex, index });
       }));
       setCladingPointSelection(prev => m.additive ? [...prev, ...picked.filter(p => !prev.some(q => q.id === p.id && q.boxIndex === p.boxIndex && q.index === p.index))] : picked);
@@ -11721,9 +11747,9 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       const height = Math.max(0.12, Number(cladingHeightInput) || 3);
       const base = Number(cladingOffsetInput) || 0;
       const box = { min: { x: snapL(Math.min(a.x, b.x)), y: snapL(Math.min(a.y, b.y)), z: base }, max: { x: snapL(Math.max(a.x, b.x)), y: snapL(Math.max(a.y, b.y)), z: base + height } };
-      if (box.max.x - box.min.x < pxPerMeter * 0.12 || box.max.y - box.min.y < pxPerMeter * 0.12) { toast.error("Clading minimal 12 cm agar selubung dan rangka muat"); return; }
+      if (box.max.x - box.min.x < pxPerMeter * (object3dMode ? 0.01 : 0.12) || box.max.y - box.min.y < pxPerMeter * (object3dMode ? 0.01 : 0.12)) { toast.error("Clading minimal 12 cm agar selubung dan rangka muat"); return; }
       const all = sketch.clading ?? [];
-      const item: Clading = { id: `CLD${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: `Clading ${all.length + 1}`, levelId: activeLvlId, boxes: [box] };
+      const item: Clading = { id: `CLD${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: `${object3dMode ? "3D Object" : "Clading"} ${all.length + 1}`, levelId: activeLvlId, boxes: [box], ...(object3dMode ? { entity: "object3d", material: object3dMaterial } : {}) };
       const merged = mergeClading([...all, item], pxPerMeter);
       onChange({ clading: merged });
       toast.success(merged.length <= all.length ? "Clading menyatu dengan clading di dekatnya" : `${item.name} dibuat sebagai item 3D`);
@@ -12668,13 +12694,16 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             <Crop className="mr-1.5 h-4 w-4" /> Pendetailan
           </Button>
           <Button
-            variant={tool === "clading" ? "default" : "outline"}
+            variant={tool === "clading" && !object3dMode ? "default" : "outline"}
             size="sm"
-            onClick={() => { cancelPendingCurve(); setDrawing(null); setTool("clading"); }}
-            className={cn(tool === "clading" && "bg-gradient-primary shadow-primary")}
+            onClick={() => { cancelPendingCurve(); setDrawing(null); setTool("clading"); setObject3dMode(false); setCladingPlanMode("draw"); setObject3dDraft([]); setCladingPointSelection([]); setCladingActiveId(null); }}
+            className={cn(tool === "clading" && !object3dMode && "bg-gradient-primary shadow-primary")}
             title="Tarik kotak clading: selubung 2 cm dan rangka hollow 4×4 cm @50 cm"
           >
             <BoxIcon className="mr-1.5 h-4 w-4" /> Clading
+          </Button>
+          <Button variant={tool === "clading" && object3dMode ? "default" : "outline"} size="sm" onClick={() => { cancelPendingCurve(); setDrawing(null); setTool("clading"); setObject3dMode(true); setCladingPlanMode("draw"); setCladingPointSelection([]); setCladingActiveId(null); }} title="3D Object">
+            <BoxIcon className="mr-1.5 h-4 w-4" /> 3D Object
           </Button>
 
           <Button
@@ -12793,8 +12822,8 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
         )}
         {tool === "clading" && (
           <div className="space-y-2 rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Clading</div>
-            <CladingTool items={(sketch.clading ?? []).filter((item) => item.levelId === activeLvlId)} height={cladingHeightInput} offset={cladingOffsetInput} onHeight={setCladingHeightInput} onOffset={setCladingOffsetInput}
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{object3dMode ? "3D Object" : "Clading"}</div>
+            <CladingTool objectMode={object3dMode} material={object3dMaterial} onMaterial={setObject3dMaterial} polygonCount={object3dDraft.length} onClosePolygon={() => closeObject3dPolygon()} onCancelPolygon={() => setObject3dDraft([])} items={(sketch.clading ?? []).filter((item) => item.levelId === activeLvlId && (item.entity === "object3d") === object3dMode)} height={cladingHeightInput} offset={cladingOffsetInput} onHeight={setCladingHeightInput} onOffset={setCladingOffsetInput}
               mode={cladingPlanMode} onMode={setCladingPlanMode} selection={cladingPointSelection} onSelection={setCladingPointSelection} ppm={pxPerMeter}
               activeId={cladingActiveId} onActive={setCladingActiveId}
               onCopy={(item, linked) => { setCladingClipboard({ items: [item], linked }); toast.success(linked ? `${item.name} disalin sebagai instance` : `${item.name} disalin`); }}
@@ -12808,7 +12837,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
                 if (pasted) setCladingActiveId(pasted.id);
                 toast.success(cladingClipboard.linked ? "Instance clading ditempel" : "Salinan clading ditempel");
               } : null}
-              onChange={(items) => { pushHistory(); commitClading([...(sketch.clading ?? []).filter((item) => item.levelId !== activeLvlId), ...items]); }} />
+              onChange={(items) => { pushHistory(); commitClading([...(sketch.clading ?? []).filter((item) => item.levelId !== activeLvlId || (item.entity === "object3d") !== object3dMode), ...items]); }} />
           </div>
         )}
         {tool === "pendetailan" && (
