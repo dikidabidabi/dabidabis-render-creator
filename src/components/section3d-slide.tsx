@@ -103,7 +103,8 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
     // kolom/plafon/tangga) digabung satu siluet agar tangga menyatu dengan plat seperti poché.
     type Face = ReturnType<typeof sectionCutFaces>[number];
     const lift = (f: Face, base: number) => ({ ...f, bottom: f.bottom + base, top: f.top + base,
-      ...(f.b0 !== undefined ? { b0: f.b0 + base } : {}), ...(f.b1 !== undefined ? { b1: f.b1 + base } : {}) });
+      ...(f.b0 !== undefined ? { b0: f.b0 + base } : {}), ...(f.b1 !== undefined ? { b1: f.b1 + base } : {}),
+      ...(f.t0 !== undefined ? { t0: f.t0 + base } : {}), ...(f.t1 !== undefined ? { t1: f.t1 + base } : {}) });
     const groups = allParts.flatMap((part) => part.bases.map((base) => ({
       key: `${part.key}@${base}`,
       glass: mergeCutFaces(part.faces.filter((f) => f.kind === "glass").map((f) => lift(f, base))),
