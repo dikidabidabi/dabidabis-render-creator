@@ -92,12 +92,12 @@ export function CladingTool({
   );
   return (
     <div className="space-y-3">
-      {objectMode && onMaterial && <Object3dMaterialPicker value={active?.material ?? material} onChange={value => active ? onChange(items.map(c => c.id === active.id ? { ...c, material: value } : c)) : onMaterial(value)} />} 
+      {objectMode && onMaterial && <Object3dMaterialPicker value={active?.material ?? material} onChange={value => active ? onChange(items.map(c => c.id === active.id ? { ...c, material: value } : c)) : onMaterial(value)} />}
       <div className="grid grid-cols-2 gap-2">
         <Label className="space-y-1 text-xs">
           Tinggi (m)
           <Input
-            aria-label="Tinggi clading"
+            aria-label={`Tinggi ${noun}`}
             type="number"
             min="0.12"
             step="0.1"
@@ -108,7 +108,7 @@ export function CladingTool({
         <Label className="space-y-1 text-xs">
           Dasar dari level (m)
           <Input
-            aria-label="Dasar clading"
+            aria-label={`Dasar ${noun}`}
             type="number"
             step="0.1"
             value={offset}
@@ -116,12 +116,12 @@ export function CladingTool({
           />
         </Label>
       </div>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Edit titik clading">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={`Edit titik ${noun}`}>
         {modeButton("draw", `Gambar kotak ${noun}`, Box)}
         {objectMode && modeButton("polygon", "Garis bidang tertutup", Spline)}
-        {modeButton("move", "Edit titik clading", MousePointer2)}
-        {modeButton("add", "Tambah titik clading", Plus)}
-        {modeButton("delete", "Hapus titik clading", Minus)}
+        {modeButton("move", `Edit titik ${noun}`, MousePointer2)}
+        {modeButton("add", `Tambah titik ${noun}`, Plus)}
+        {modeButton("delete", `Hapus titik ${noun}`, Minus)}
       </div>
       {mode === "polygon" && <div className="flex items-center gap-2"><span className="text-xs">{polygonCount} titik</span><Button size="icon" variant="outline" aria-label="Tutup bidang" title="Tutup bidang" disabled={polygonCount < 3} onClick={onClosePolygon}><Check className="h-4 w-4" /></Button><Button size="icon" variant="ghost" aria-label="Batalkan bidang" title="Batalkan bidang" onClick={onCancelPolygon}><X className="h-4 w-4" /></Button></div>}
       {mode !== "draw" && mode !== "polygon" && (
@@ -137,7 +137,7 @@ export function CladingTool({
             <Label className="text-xs">
               ΔX (mm)
               <Input
-                aria-label="Geser titik clading X"
+                aria-label={`Geser titik ${noun} X`}
                 type="number"
                 value={dx}
                 onChange={(e) => setDx(e.target.value)}
@@ -146,7 +146,7 @@ export function CladingTool({
             <Label className="text-xs">
               ΔY (mm)
               <Input
-                aria-label="Geser titik clading Y"
+                aria-label={`Geser titik ${noun} Y`}
                 type="number"
                 value={dy}
                 onChange={(e) => setDy(e.target.value)}
@@ -206,7 +206,7 @@ export function CladingTool({
             <Label key={axis} className="text-xs">
               Δ{axis} (mm)
               <Input
-                aria-label={`Geser clading ${axis}`}
+                aria-label={`Geser ${noun} ${axis}`}
                 type="number"
                 value={value}
                 onChange={(e) => set(e.target.value)}

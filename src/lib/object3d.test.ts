@@ -6,6 +6,7 @@ import { cladingVertices, moveCladingVertices } from "./clading-vertices";
 import { detailSectionHatch } from "./detail-section";
 import { section3dFrame, clipPrismsToSection, sectionCutFaces } from "./section-3d";
 import { OBJECT3D_MATERIALS, object3dMaterialKind } from "./object3d-material";
+import { orientDetailSketch } from "./detail-geometry";
 
 const points = [{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 160, y: 160 }, { x: 0, y: 160 }];
 function object(material = "beton") {
@@ -27,6 +28,14 @@ describe("3D Object", () => {
     assert.equal(prisms[0]?.top, 3);
     assert.equal(prisms.some(p => p.kind === "cladingFrame"), false);
     assert.deepEqual(prisms[0]?.outer, points.map(p => ({ x: p.x / 80, y: p.y / 80 })));
+  });
+  test("rotated detail retains solid footprint and vertex heights", () => {
+    const src = object();
+    const rotated = orientDetailSketch({ layers: [], clading: [src] }, 90);
+    const preserved = normalizeClading(rotated.clading)[0];
+    assert.ok(preserved);
+    assert.equal(cladingPlanCut([preserved], 80).skin[0]?.length, 4);
+    assert.ok((preserved.boxes[0]?.min.y ?? 0) < -159);
   });
   test("wall hatch follows pick material", () => assert.equal(detailSectionHatch(object3dMaterialKind("dinding")), "wall"));
   test("concrete hatch follows pick material", () => assert.equal(detailSectionHatch(object3dMaterialKind("beton")), "concrete"));
@@ -75,7 +84,7 @@ describe("3D Object", () => {
     assert.notDeepEqual(cladingPlanCut([next], 80).skin, cladingPlanCut([src], 80).skin);
   });
   test("solid appears in section and does not merge into clading or other material", () => {
-    const src = object(); const frame = section3dFrame({ p1: {x: -80,y: 80}, p2: {x: 240,y: 80} }, 80);
+    const src = object(); const frame = section3dFrame({x: -80,y: 80}, {x: 240,y: 80}, 80);
     assert.ok(frame); const faces = sectionCutFaces(clipPrismsToSection(cladingPrisms([src], 80, 0), frame), frame);
     assert.ok(faces.some(face => face.kind === "concrete" && face.top === 3));
     assert.equal(mergeClading([src, { ...src, id: "wall", material: "dinding" }, { id: "clading", name: "Clading", levelId: "level", boxes: src.boxes }], 80).length, 3);

@@ -1,5 +1,7 @@
 import { edgeMaterialKey, type EdgeMaterial } from "./edge-segments";
 import { pointInRoom, positionFurniture, type DetailFurniture } from "./detail-furniture";
+import { boxOutline, outlineBox } from "./clading-solid";
+import type { CladingBox } from "./clading";
 
 export type DetailPoint = { x: number; y: number };
 export type DetailRectangle = { a: DetailPoint; b: DetailPoint; rotation?: number };
@@ -71,6 +73,10 @@ export function orientDetailSketch<T extends {
     if (Array.isArray(value)) return value.map((item) => visit(item));
     if (!value || typeof value !== "object") return value;
     const raw = value as Record<string, unknown>;
+    if (raw.min && raw.max && typeof raw.min === "object" && typeof raw.max === "object" && "z" in raw.min && "z" in raw.max) {
+      const box = value as CladingBox;
+      return { ...box, ...outlineBox(boxOutline(box).map(point => rotateDetailPoint(point, angle)), box.min.z, box.max.z) };
+    }
     const out: Record<string, unknown> = {};
     for (const [name, child] of Object.entries(raw)) out[name] = visit(child, name);
     if (typeof raw.x === "number" && typeof raw.y === "number") Object.assign(out, rotateDetailPoint({ x: raw.x, y: raw.y }, angle));

@@ -13,7 +13,7 @@ import { renderSection3d, type Section3dRender } from "@/components/section3d-re
 import { sectionLegendMetrics } from "@/lib/section-room-legend";
 
 const cache = new Map<string, Section3dRender>();
-const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet"];
+const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet", "clading"];
 
 /** Tangga sketsa: bidang anak tangga & bordes denah (px) dari level asal ke level tujuan. */
 export type Section3dStair = { id: string; levelId: string; toLevelId: string; surfaces: Section3dStairSurface[] };

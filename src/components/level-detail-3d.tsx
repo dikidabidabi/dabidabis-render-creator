@@ -20,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { detail3dMergedMeshes, detail3dStyle, type Detail3dMesh } from "@/lib/level-detail-3d-mesh";
 import { disposeGroup, exportGroupAsGlb, exportGroupAsObj, triggerDownload } from "@/lib/model3d-export";
 import { CladingEditPanel, CladingEditor, initialCladingEdit, type CladingEditState } from "@/components/clading-editor";
-import type { Clading } from "@/lib/clading";
+import { cladingPrisms, type Clading } from "@/lib/clading";
 import { Detail3dObjectScene } from "@/components/detail3d-object-editor";
 import { DETAIL_VIEWS, editableDetailMeshes, verticesInMarquee, type DetailView, type VertexOffset } from "@/lib/detail3d-edit";
 import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
@@ -141,7 +141,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const modelKey = prebuilt ? JSON.stringify(prebuilt.prisms.length) + JSON.stringify(prebuilt.bounds) + JSON.stringify(prebuilt.windows) + JSON.stringify(prebuilt.doors) + JSON.stringify(prebuilt.rooms) + prebuilt.prisms.reduce((a, p) => a + p.top + p.bottom + p.outer.length + (p.outer[0]?.x ?? 0) + (p.outer[0]?.y ?? 0), 0) : "";
   if (prebuilt && (!stableModelRef.current || stableModelRef.current.key !== modelKey)) stableModelRef.current = { key: modelKey, model: prebuilt };
   const rawModel = (prebuilt ? stableModelRef.current?.model : built) ?? buildLevelDetail3d(input ?? { pxPerMeter: 80, levelId: "", lines: [], rooms: [], doors: [], windows: [], wallHeight: 4 });
-  const previewModel = useMemo(() => cladingPreview && stableInput ? buildLevelDetail3d({ ...stableInput, clading: cladingPreview }) : rawModel, [cladingPreview, stableInput, rawModel]);
+  const previewModel = useMemo(() => cladingPreview ? { ...rawModel, prisms: [...rawModel.prisms.filter(p => !p.cladingId), ...cladingPrisms(cladingPreview, cladingPpm, 0)] } : rawModel, [cladingPreview, cladingPpm, rawModel]);
   // Warna lantai mati: lantai bersih tanpa warna ruang.
   const model = useMemo(
     () => {
@@ -372,7 +372,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
         {model.rooms.map(room => <div key={room.id} className="flex min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs" title={room.name}>{room.name}</span><div className="w-36 shrink-0"><CeilingHeightPicker value={room.ceilingHeightM} label={`Tinggi plafon ${room.name}`} onChange={height => onRoomCeilingChange(room.id, height)} /></div></div>)}
       </div>}
       {editing && onDoorStyleChange && editableDoors.length > 0 && <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">{editableDoors.map((door, index) => <div key={door.id} className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs">Pintu {index + 1}</span><div className="min-w-0 flex-1"><DoorStylePicker value={door.style} label={`Tipe pintu ${index + 1}`} onChange={style => onDoorStyleChange(door.id, style)} /></div></div>)}</div>}
-      {!objectMode && canEditClading && onCladingChange && <CladingEditPanel items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} ppm={cladingPpm} snapStep={snapStep} />}
+      {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditPanel items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} ppm={cladingPpm} snapStep={snapStep} />}
       <div className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
         {model.prisms.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">
@@ -448,7 +448,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 <DropdownMenuContent align="center"><DropdownMenuLabel>Tipe pintu {index + 1}</DropdownMenuLabel><DropdownMenuSeparator />{DOOR_STYLES.map(option => <DropdownMenuItem key={option.value} onSelect={() => onDoorStyleChange?.(door.id, option.value)}><Check className={cn("h-3.5 w-3.5", door.style !== option.value && "opacity-0")} />{option.label}</DropdownMenuItem>)}</DropdownMenuContent>
               </DropdownMenu>
             </Html>)}
-            {!objectMode && canEditClading && onCladingChange && <CladingEditor items={cladingItems} state={cladingEdit} setState={setCladingEdit} onChange={onCladingChange} onPreview={setCladingPreview} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
+            {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditor items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} onPreview={items => setCladingPreview(items ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : null)} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
             <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping enableRotate={!marquee && (view === "iso" || view === "persp")} />
             <R3fBridge handleRef={r3f} />
           </Canvas>

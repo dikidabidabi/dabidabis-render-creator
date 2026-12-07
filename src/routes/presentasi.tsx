@@ -93,7 +93,7 @@ import { architecturalShadowProfile } from "@/lib/architectural-shadow";
 import { type Floor, FLOOR_THICKNESS_MM } from "@/lib/floors";
 import { type Ramp, tessellateReference, offsetPolyline, polylineLength, pointAtArcLength, computeBordesArcs } from "@/lib/ramps";
 import { type Stair, stairPlanGeometry } from "@/lib/stairs";
-import { normalizeClading, type Clading } from "@/lib/clading";
+import { boxOutline, normalizeClading, type Clading } from "@/lib/clading";
 import { Object3dPlan } from "@/components/object3d-plan";
 import { cladingPlanCut } from "@/lib/clading-ops";
 import { buildBubbleGraph, type RoomNode, type RoomLink } from "@/lib/adjacency";
@@ -1861,6 +1861,10 @@ function computeBounds(sk: Sketch): Bounds {
   for (const ln of sk.lines ?? []) for (const p of [ln.a, ln.b]) {
     if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
     if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+  }
+  for (const item of normalizeClading(sk.clading)) for (const box of item.boxes) for (const p of boxOutline(box)) {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
   }
   const mmRotRad = ((Number(sk.mmGridRotation) || 0) * Math.PI) / 180;
   for (const area of sk.parkingAreas ?? []) for (const p of areaPolygonWorld(area, mmRotRad)) {
