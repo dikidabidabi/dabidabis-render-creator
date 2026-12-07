@@ -25,9 +25,9 @@ export type MaterialEdgePath = {
 
 /** Rangkai segmen bermaterial sama menjadi satu path agar Canvas membentuk
  * sudut miter, bukan dua ujung terpisah. Cabang tidak diteruskan sembarangan. */
-export function joinedMaterialEdgePaths(
-  segments: readonly Pick<EdgeSegment, "a" | "b">[],
-  materialFor: (segment: Pick<EdgeSegment, "a" | "b">, index: number) => EdgeMaterial | undefined,
+export function joinedMaterialEdgePaths<T extends Pick<EdgeSegment, "a" | "b">>(
+  segments: readonly T[],
+  materialFor: (segment: T, index: number) => EdgeMaterial | undefined,
 ): MaterialEdgePath[] {
   const pointKey = (point: Point) => `${Math.round(point.x * 1000)},${Math.round(point.y * 1000)}`;
   const edges = segments.flatMap((segment, index) => {

@@ -4661,6 +4661,14 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       if (!linesByLvl.has(k)) linesByLvl.set(k, []);
       linesByLvl.get(k)!.push(ln);
     });
+    const edgeAttrs = sketch.edgeAttrs ?? {};
+    const allSegs = computeStraightSegments(lines);
+    const materializedLines = new Set<Line>();
+    for (const seg of allSegs) {
+      if (!edgeMaterialForSegment(edgeAttrs, seg)) continue;
+      const source = lines[seg.sourceLineIndex];
+      if (source) materializedLines.add(source);
+    }
 
     for (const lvl of sortedLevels) {
       const alpha = activeLvlId == null || lvl.id === activeLvlId ? 1 : lvl.opacity;
@@ -4782,6 +4790,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       for (const ln of lvlLines) {
         const locked = isLineLocked(ln);
         const kind = ln.kind ?? "straight";
+        ctx.lineCap = materializedLines.has(ln) ? "butt" : "round";
         ctx.strokeStyle = ln.dashed ? "rgba(232,93,58,0.85)" : (locked ? "#2d2d2d" : "#1a1a1a");
         ctx.lineWidth = (ln.dashed ? 1.4 : (locked ? 2.6 : 2)) / s;
         if (ln.dashed) ctx.setLineDash([6 / s, 4 / s]);
@@ -4801,10 +4810,11 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
         if (ln.dashed) ctx.setLineDash([]);
       }
 
-      // Endpoints
+      // Endpoints garis polos; garis bermaterial memakai ujung datar tanpa titik bulat.
+      ctx.lineCap = "round";
       ctx.fillStyle = "#1a1a1a";
       for (const ln of lvlLines) {
-        if (ln.dashed) continue;
+        if (ln.dashed || materializedLines.has(ln)) continue;
         for (const p of [ln.a, ln.b]) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, 3 / s, 0, Math.PI * 2);
@@ -4835,10 +4845,9 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
 
     // ----- Overlay material edges (Attribute Painter) -----
     {
-      const attrs = sketch.edgeAttrs ?? {};
+      const attrs = edgeAttrs;
       const hasAny = Object.keys(attrs).length > 0;
       if (hasAny || tool === "pick") {
-        const allSegs = computeStraightSegments(lines);
         const materialPaths = joinedMaterialEdgePaths(allSegs, (seg) => {
           if (!activeLvlId || seg.levelId !== activeLvlId) return undefined;
           return edgeMaterialForSegment(attrs, seg);
@@ -4847,7 +4856,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
         ctx.lineCap = "butt";
         ctx.lineJoin = "miter";
         ctx.miterLimit = 20;
-        ctx.globalAlpha = 0.95;
+        ctx.globalAlpha = 1;
         for (const path of materialPaths) {
           const mat = path.material;
           ctx.strokeStyle = MATERIAL_COLORS[mat];
