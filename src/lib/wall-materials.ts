@@ -17,6 +17,67 @@ export const WALL_THICK_MM: Record<EdgeMaterial, number> = {
   parapet: 150,
 };
 
+export type MaterialEdgePath = {
+  material: EdgeMaterial;
+  points: Point[];
+  closed: boolean;
+};
+
+/** Rangkai segmen bermaterial sama menjadi satu path agar Canvas membentuk
+ * sudut miter, bukan dua ujung terpisah. Cabang tidak diteruskan sembarangan. */
+export function joinedMaterialEdgePaths(
+  segments: readonly Pick<EdgeSegment, "a" | "b">[],
+  materialFor: (segment: Pick<EdgeSegment, "a" | "b">, index: number) => EdgeMaterial | undefined,
+): MaterialEdgePath[] {
+  const pointKey = (point: Point) => `${Math.round(point.x * 1000)},${Math.round(point.y * 1000)}`;
+  const edges = segments.flatMap((segment, index) => {
+    const material = materialFor(segment, index);
+    return material ? [{ a: segment.a, b: segment.b, material }] : [];
+  });
+  const nodes = new Map<string, Set<number>>();
+  const nodeKey = (material: EdgeMaterial, point: Point) => `${material}:${pointKey(point)}`;
+  edges.forEach((edge, index) => {
+    for (const point of [edge.a, edge.b]) {
+      const key = nodeKey(edge.material, point);
+      const connected = nodes.get(key) ?? new Set<number>();
+      connected.add(index);
+      nodes.set(key, connected);
+    }
+  });
+
+  const used = new Set<number>();
+  const paths: MaterialEdgePath[] = [];
+  for (let index = 0; index < edges.length; index++) {
+    if (used.has(index)) continue;
+    const edge = edges[index]!;
+    used.add(index);
+    const points = [edge.a, edge.b];
+    let closed = false;
+
+    const extend = (forward: boolean) => {
+      while (!closed) {
+        const endpoint = forward ? points[points.length - 1]! : points[0]!;
+        const connected = nodes.get(nodeKey(edge.material, endpoint));
+        if (connected?.size !== 2) return;
+        const nextIndex = [...connected].find((candidate) => !used.has(candidate));
+        if (nextIndex === undefined) return;
+        const next = edges[nextIndex]!;
+        used.add(nextIndex);
+        const other = pointKey(next.a) === pointKey(endpoint) ? next.b : next.a;
+        if (forward) points.push(other);
+        else points.unshift(other);
+        const anchor = forward ? points[0]! : points[points.length - 1]!;
+        closed = pointKey(other) === pointKey(anchor);
+      }
+    };
+
+    extend(true);
+    if (!closed) extend(false);
+    paths.push({ material: edge.material, points, closed });
+  }
+  return paths;
+}
+
 export type WallBandMaterial = "solid" | "standard150" | "concrete150" | "concrete200" | "concrete250" | "concrete300" | "concrete350";
 
 export function isWallBandMaterial(material: EdgeMaterial | undefined): material is WallBandMaterial {

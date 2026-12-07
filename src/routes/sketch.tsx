@@ -1,4 +1,4 @@
-import { WALL_THICK_MM } from "@/lib/wall-materials";
+import { joinedMaterialEdgePaths, WALL_THICK_MM } from "@/lib/wall-materials";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
@@ -4839,19 +4839,26 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       const hasAny = Object.keys(attrs).length > 0;
       if (hasAny || tool === "pick") {
         const allSegs = computeStraightSegments(lines);
+        const materialPaths = joinedMaterialEdgePaths(allSegs, (seg) => {
+          if (!activeLvlId || seg.levelId !== activeLvlId) return undefined;
+          return edgeMaterialForSegment(attrs, seg);
+        });
         ctx.save();
-        ctx.lineCap = "round";
-        for (const seg of allSegs) {
-          if (!activeLvlId || seg.levelId !== activeLvlId) continue;
-          const mat = edgeMaterialForSegment(attrs, seg);
-          if (!mat) continue;
+        ctx.lineCap = "butt";
+        ctx.lineJoin = "miter";
+        ctx.miterLimit = 20;
+        ctx.globalAlpha = 0.95;
+        for (const path of materialPaths) {
+          const mat = path.material;
           ctx.strokeStyle = MATERIAL_COLORS[mat];
           // Tebal garis = tebal material sebenarnya (sama dengan slide Detail), minimal tetap terlihat.
           ctx.lineWidth = Math.max((mat === "solid" || mat === "concept" ? 4.5 : 4) / s, (WALL_THICK_MM[mat] / 1000) * pxPerMeter);
-          ctx.globalAlpha = 0.95;
           ctx.beginPath();
-          ctx.moveTo(seg.a.x, seg.a.y);
-          ctx.lineTo(seg.b.x, seg.b.y);
+          path.points.forEach((point, index) => {
+            if (index === 0) ctx.moveTo(point.x, point.y);
+            else ctx.lineTo(point.x, point.y);
+          });
+          if (path.closed) ctx.closePath();
           ctx.stroke();
         }
         // Sorot node split saat pick aktif supaya batas segmen terlihat.
