@@ -1,3 +1,4 @@
+import { WALL_THICK_MM } from "@/lib/wall-materials";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
@@ -4833,7 +4834,8 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
           const mat = edgeMaterialForSegment(attrs, seg);
           if (!mat) continue;
           ctx.strokeStyle = MATERIAL_COLORS[mat];
-          ctx.lineWidth = (mat === "solid" || mat === "concept" ? 4.5 : 4) / s;
+          // Tebal garis = tebal material sebenarnya (sama dengan slide Detail), minimal tetap terlihat.
+          ctx.lineWidth = Math.max((mat === "solid" || mat === "concept" ? 4.5 : 4) / s, (WALL_THICK_MM[mat] / 1000) * pxPerMeter);
           ctx.globalAlpha = 0.95;
           ctx.beginPath();
           ctx.moveTo(seg.a.x, seg.a.y);
