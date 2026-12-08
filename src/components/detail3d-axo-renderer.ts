@@ -24,6 +24,9 @@ export type AxoRenderOptions = {
   viewDir?: THREE.Vector3;
   /** "bright" = exposure putih, material doff, garis tipis tegas seperti Potongan 3D. */
   look?: "standard" | "bright";
+  /** Batas resolusi dan bayangan untuk slide dengan geometri sangat padat. */
+  pixelRatio?: number;
+  shadows?: boolean;
   connectors?: { faces: Array<Array<{ x: number; y: number; h: number }>>; color: string; opacity: number };
 };
 
@@ -46,9 +49,9 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
   const disposables: Array<{ dispose: () => void }> = [];
   try {
-    renderer.setPixelRatio(2);
+    renderer.setPixelRatio(opts.pixelRatio ?? 2);
     renderer.setSize(width, height, false);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = opts.shadows ?? true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#ffffff");
@@ -70,7 +73,7 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
     }
     sun.target.position.set(0, topH / 2, 0);
     scene.add(sun.target);
-    sun.castShadow = true;
+    sun.castShadow = opts.shadows ?? true;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
