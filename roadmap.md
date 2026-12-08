@@ -50,3 +50,4 @@
 - [x] Potongan 3D: tangga terpotong tampil sesuai arah potong; potongan memanjang masif bergerigi dengan pelat miring.
 - [x] Clading: marquee titik, copy/instance/paste antar level, geser XYZ, potongan di denah detail.
 - [x] Ceklis Aksonometri Full per level (bawaan nonaktif) dan satu slide semua lantai dengan sudut Detail 3D; simpan, uji aturan, dan periksa alur Sketsa → Presentasi.
+- [ ] Aksonometri Sirkulasi: urutan slide, lantai fisik terurai, warna/transparansi/potongan ruang, penghubung sudut lift/tangga; uji aturan dan layar.

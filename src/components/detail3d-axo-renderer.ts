@@ -13,7 +13,7 @@ export const DETAIL3D_BRIGHT_EDGE = "#2f2d2a";
 
 export const DETAIL3D_VIEW_DIR = new THREE.Vector3(0.7, 1.1, 0.9).normalize(); // sama dengan kotak Detail 3D
 
-export type AxoPart = { model: Detail3dModel; /** Elevasi dasar (m) di susunan. */ base: number };
+export type AxoPart = { model: Detail3dModel; /** Elevasi dasar (m) di susunan. */ base: number; style?: { color: string; edges: string; opacity: number } };
 /** Titik 3D: denah (x, y) meter, h = tinggi di susunan. */
 export type AxoPoint = { id: string; x: number; y: number; h: number };
 export type AxoProjected = { id: string; x: number; y: number };
@@ -24,6 +24,7 @@ export type AxoRenderOptions = {
   viewDir?: THREE.Vector3;
   /** "bright" = exposure putih, material doff, garis tipis tegas seperti Potongan 3D. */
   look?: "standard" | "bright";
+  connectors?: { faces: Array<Array<{ x: number; y: number; h: number }>>; color: string; opacity: number };
 };
 
 export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: number, height: number, opts: AxoRenderOptions = {}): AxoRender | null {
@@ -84,11 +85,11 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
     const brightEdgeMat = bright ? brightEdgeMaterial(DETAIL3D_BRIGHT_EDGE, width, height) : null;
     if (brightEdgeMat) disposables.push(brightEdgeMat);
 
-    for (const { model, base } of parts) {
+    for (const { model, base, style: override } of parts) {
       for (const m of detail3dMergedMeshes(model.prisms, cx, cy)) {
-        const style = detail3dStyle(m.kind, m.color);
-        const transparent = style.opacity !== undefined;
-        const material = bright
+        const style = override ?? detail3dStyle(m.kind, m.color);
+        const transparent = style.opacity !== undefined && style.opacity < 1;
+        const material = override ? new THREE.MeshBasicMaterial({ color: style.color, transparent, opacity: style.opacity, depthWrite: !transparent, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }) : bright
           // Doff: Lambert tanpa pantulan spekular, warna dicerahkan ke arah putih.
           ? new THREE.MeshLambertMaterial({
             color: brightenColor(style.color, m.kind === "glass" ? BRIGHT3D_GLASS_MIX : BRIGHT3D_WHITE_MIX),
@@ -113,7 +114,14 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
         mesh.receiveShadow = true;
         scene.add(mesh);
         disposables.push(m.geometry, material);
-        if (style.edges && brightEdgeMat) {
+        if (override) {
+          const edgeGeo = new THREE.EdgesGeometry(m.geometry, 20);
+          const edgeMat = new THREE.LineBasicMaterial({ color: override.edges, transparent, opacity: override.opacity });
+          const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+          edges.position.y = base;
+          scene.add(edges);
+          disposables.push(edgeGeo, edgeMat);
+        } else if (style.edges && brightEdgeMat) {
           const raw = new THREE.EdgesGeometry(m.geometry, 20);
           const edgeGeo = new LineSegmentsGeometry().fromEdgesGeometry(raw);
           raw.dispose();
@@ -130,6 +138,23 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
           disposables.push(edgeGeo, edgeMat);
         }
       }
+    }
+    if (opts.connectors) {
+      const positions: number[] = [];
+      for (const face of opts.connectors.faces) {
+        const a = face[0];
+        if (!a) continue;
+        for (let i = 1; i < face.length - 1; i++) {
+          const b = face[i], c = face[i + 1];
+          if (!b || !c) continue;
+          for (const p of [a, b, c]) positions.push(p.x - cx, p.h, p.y - cy);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      const material = new THREE.MeshBasicMaterial({ color: opts.connectors.color, opacity: opts.connectors.opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      scene.add(new THREE.Mesh(geometry, material));
+      disposables.push(geometry, material);
     }
     const groundGeo = new THREE.PlaneGeometry(span * 4, span * 4);
     const groundMat = new THREE.ShadowMaterial({ opacity: bright ? BRIGHT3D_LIGHT.groundShadow : 0.16 });

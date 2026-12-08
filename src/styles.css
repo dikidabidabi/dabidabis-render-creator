@@ -49,6 +49,13 @@
 }
 
 :root {
+  --circulation-focus: #dc2638;
+  --circulation-focus-edge: #a71929;
+  --circulation-link: #ee8ea8;
+  --circulation-context: #ffffff;
+  --circulation-context-edge: #c7c7c7;
+  --circulation-paper: #ffffff;
+  --circulation-ink: #262626;
   --radius: 0.5rem;
   --clading-selection: #e12d37;
   --clading-plan-fill: #c9b79e;

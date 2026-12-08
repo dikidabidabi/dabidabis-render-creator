@@ -77,6 +77,7 @@ import { buildFullDetail3d, detail3dInputForSketch } from "@/lib/level-detail-3d
 import { LevelDetail3dSlide } from "@/components/level-detail-3d-slide";
 import { DetailAxonometricSlide } from "@/components/detail-axonometric-slide";
 import { FullAxonometricSlide } from "@/components/full-axonometric-slide";
+import { CirculationAxonometricSlide } from "@/components/circulation-axonometric-slide";
 import { fullAxonometricEnabled } from "@/lib/full-axonometric";
 import { Section3dSlide, type Section3dRoomLegend } from "@/components/section3d-slide";
 import { DetailSectionSlide } from "@/components/detail-section-slide";
@@ -1816,6 +1817,7 @@ type Slide =
   | { kind: "detail3d"; id: string; title: string; sketch: Sketch; level: Level }
   | { kind: "detail-axo"; id: string; title: string; sketch: Sketch; levels: Level[] }
   | { kind: "full-axonometric"; id: string; title: string; sketch: Sketch; levels: Level[] }
+  | { kind: "circulation-axonometric"; id: string; title: string; sketch: Sketch; levels: Level[] }
   | { kind: "bubble"; id: string; title: string; sketch: Sketch; level: Level; bounds: Bounds }
   | { kind: "bubble-total"; id: string; title: string; sketch: Sketch; levels: Level[]; displayNames: Record<string, string> }
   | { kind: "section"; id: string; title: string; sketch: Sketch; cut: SectionCut }
@@ -2058,6 +2060,7 @@ function buildSlides(sk: Sketch, narasi: NarasiItem[] = [], perspektif: Perspekt
   if (fullAxonometricEnabled(levels)) {
     out.push({ kind: "full-axonometric", id: "full-axonometric", title: "Aksonometri Full", sketch: sk, levels });
   }
+  out.push({ kind: "circulation-axonometric", id: "circulation-axonometric", title: "Aksonometri Sirkulasi", sketch: sk, levels });
   // Slide Potongan Prinsip (A-A, B-B, …) — otomatis muncul setelah slide denah
   // ketika user menarik garis potong di kanvas sketsa.
   {
@@ -2229,6 +2232,7 @@ function buildSlides(sk: Sketch, narasi: NarasiItem[] = [], perspektif: Perspekt
       case "detail3d": return "Detail 3D";
       case "detail-axo": return "Detail Aksonometri";
       case "full-axonometric": return "Aksonometri Full";
+      case "circulation-axonometric": return "Aksonometri Sirkulasi";
       case "bubble":
       case "bubble-total": return "Diagram Hubungan Ruang";
       case "section": return "Potongan Prinsip";
@@ -2643,7 +2647,7 @@ function SlideContent({ slide }: { slide?: Slide }) {
   const theme = useSlideTheme(slide?.id);
   const bare = React.useContext(SlideBareCtx);
   if (!slide) return null;
-  const isSpecial = slide.kind === "title" || slide.kind === "closing" || slide.kind === "konsep" || slide.kind === "perspektif" || slide.kind === "detail" || slide.kind === "detail-section" || slide.kind === "detail3d" || slide.kind === "detail-axo" || slide.kind === "full-axonometric" || slide.kind === "section3d" || slide.kind === "tampak" || slide.kind === "competition-panel";
+  const isSpecial = slide.kind === "title" || slide.kind === "closing" || slide.kind === "konsep" || slide.kind === "perspektif" || slide.kind === "detail" || slide.kind === "detail-section" || slide.kind === "detail3d" || slide.kind === "detail-axo" || slide.kind === "full-axonometric" || slide.kind === "circulation-axonometric" || slide.kind === "section3d" || slide.kind === "tampak" || slide.kind === "competition-panel";
   const body = (
     <>
       {slide.kind === "title" && <TitleBody slide={slide} />}
@@ -2654,6 +2658,7 @@ function SlideContent({ slide }: { slide?: Slide }) {
       {slide.kind === "detail3d" && <Detail3dSlideBody key={slide.id} slide={slide} />}
       {slide.kind === "detail-axo" && <DetailAxoSlideBody key={slide.id} slide={slide} />}
       {slide.kind === "full-axonometric" && <FullAxonometricSlideBody key={slide.id} slide={slide} />}
+      {slide.kind === "circulation-axonometric" && <CirculationAxoSlideBody key={slide.id} slide={slide} />}
       {slide.kind === "section3d" && <Section3dSlideBody key={slide.id} slide={slide} />}
       {slide.kind === "bubble" && <BubbleBody slide={slide} />}
       {slide.kind === "bubble-total" && <BubbleTotalBody slide={slide} />}
@@ -2746,6 +2751,7 @@ function SlideHeader({ slide, theme = getTheme(DEFAULT_THEME_ID) }: { slide: Sli
     : slide.kind === "detail3d" ? `Sketsa · Detail 3D · ${(slide as any).level?.name ?? ""}`
     : slide.kind === "detail-axo" ? "Sketsa · Detail Aksonometri"
     : slide.kind === "full-axonometric" ? "Sketsa · Aksonometri Full"
+    : slide.kind === "circulation-axonometric" ? "Sketsa · Aksonometri Sirkulasi"
     : slide.kind === "bubble" ? "Diagram · Hubungan Ruang"
     : slide.kind === "bubble-total" ? "Diagram · Hubungan Ruang · Semua Lantai"
     : slide.kind === "section" ? "Sketsa · Potongan Prinsip"
@@ -5363,6 +5369,16 @@ function FullAxonometricSlideBody({ slide }: { slide: Extract<Slide, { kind: "fu
   );
   const frame = useSlideFrame();
   return <FullAxonometricSlide model={model} levels={levels} slideWidth={frame.w} slideHeight={frame.h} />;
+}
+
+function CirculationAxoSlideBody({ slide }: { slide: Extract<Slide, { kind: "circulation-axonometric" }> }) {
+  const { sketch, levels } = slide;
+  const items = useMemo(() => levels.map(lv => ({
+    ...lv,
+    input: detail3dInputForSketch(sketch as unknown as Parameters<typeof detail3dInputForSketch>[0], lv.id, 1 / sketchMetersPerSketchPx(sketch.scale)),
+  })), [sketch, levels]);
+  const frame = useSlideFrame();
+  return <CirculationAxonometricSlide levels={items} slideWidth={frame.w} slideHeight={frame.h} />;
 }
 
 function Section3dSlideBody({ slide }: { slide: Extract<Slide, { kind: "section3d" }> }) {
