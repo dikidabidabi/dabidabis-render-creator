@@ -24,9 +24,11 @@ export function circulationModels(input: Detail3dInput): { focus: Detail3dModel;
   const model = buildLevelDetail3d(input);
   const ppm = input.pxPerMeter > 0 ? input.pxPerMeter : 1;
   const highlighted: Polygon[] = [];
+  const floorShapes: Polygon[] = [];
   for (const room of input.rooms.filter(r => isCirculationRoom(r.name) && r.points.length >= 3)) {
     const outline = room.points.map(p => ({ x: p.x / ppm, y: p.y / ppm }));
     highlighted.push([ring(outline)]);
+    floorShapes.push([ring(outline)]);
     // Include the full wall thickness on both faces of the room boundary.
     outline.forEach((a, index) => {
       const b = outline[(index + 1) % outline.length];
@@ -34,10 +36,12 @@ export function circulationModels(input: Detail3dInput): { focus: Detail3dModel;
     });
   }
   const mask = highlighted.length ? polygonClipping.union(highlighted[0] ?? [], ...highlighted.slice(1)) : [];
+  const floorMask = floorShapes.length ? polygonClipping.union(floorShapes[0] ?? [], ...floorShapes.slice(1)) : [];
   const focus: Detail3dPrism[] = [], context: Detail3dPrism[] = [];
   for (const prism of model.prisms) {
     if (["ceiling", "ceilingFrame", "cladingFrame"].includes(prism.kind)) continue;
     const source = shape(prism);
+    const selectedMask = prism.kind === "floor" || prism.kind === "slab" ? floorMask : mask;
     const cut = (polygons: polygonClipping.MultiPolygon, target: Detail3dPrism[], cap: boolean) => {
       for (const polygon of polygons) {
         const outer = polygon[0];
@@ -47,8 +51,8 @@ export function circulationModels(input: Detail3dInput): { focus: Detail3dModel;
           ...(cap && prism.slopes ? { slopes: { ...prism.slopes, top: { origin: { x: 0, y: 0 }, offset: 0, dx: 0, dy: 0 } } } : {}) });
       }
     };
-    cut(mask.length ? polygonClipping.intersection(source, mask) : [], focus, false);
-    cut(mask.length ? polygonClipping.difference(source, mask) : [source], context, true);
+    cut(selectedMask.length ? polygonClipping.intersection(source, selectedMask) : [], focus, false);
+    cut(selectedMask.length ? polygonClipping.difference(source, selectedMask) : [source], context, true);
   }
   return { focus: { ...model, prisms: focus }, context: { ...model, prisms: context, wallHeight: Math.min(model.wallHeight, 2) } };
 }
@@ -75,12 +79,17 @@ export function circulationStack(ranges: Array<{ min: number; max: number; verti
 }
 
 export function buildCirculationAxonometric(levels: CirculationLevel[]) {
+  let typicalShift = 0;
   const floors = [...levels].sort((a, b) => a.mdpl - b.mdpl).flatMap(level => {
+    const count = Math.max(1, Math.round(level.typicalCount ?? 1));
+    const height = level.typicalHeight ?? level.input.wallHeight;
+    const physicalBase = level.mdpl + typicalShift;
+    typicalShift += (count - 1) * height;
     if (!level.input.rooms.some(r => isVerticalCirculationRoom(r.name)) && !level.input.stairs?.length) return [];
     const models = circulationModels(level.input);
-    return Array.from({ length: Math.max(1, Math.round(level.typicalCount ?? 1)) }, (_, copy) => ({
+    return Array.from({ length: count }, (_, copy) => ({
       ...level, id: `${level.id}:${copy}`, name: copy ? `${level.name} · ${copy + 1}` : level.name,
-      mdpl: level.mdpl + copy * (level.typicalHeight ?? level.input.wallHeight), ...models,
+      mdpl: physicalBase + copy * height, ...models,
     }));
   }).sort((a, b) => a.mdpl - b.mdpl);
   const bases = circulationStack(floors.map(f => circulationProjectedRange([f.focus, f.context])));

@@ -21,7 +21,7 @@ export function CirculationAxonometricSlide({ levels, slideWidth, slideHeight }:
       ]);
       const points = data.floors.flatMap(f => {
         const b = f.focus.bounds;
-        return b ? [{ id: f.id, x: b.minX, y: b.minY, h: f.base }] : [];
+        return b ? [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }].map((p, i) => ({ ...p, id: `${f.id}|${i}`, h: f.base })) : [];
       });
       const result = renderDetail3dAxo(parts, points, Math.round(slideWidth), Math.round(slideHeight * 0.87), { look: "bright", connectors: { faces: data.connectors, color: color("link"), opacity: CIRCULATION_LINK_OPACITY } });
       if (!result) return;
@@ -41,7 +41,11 @@ export function CirculationAxonometricSlide({ levels, slideWidth, slideHeight }:
       {render ? <>
         <img data-circulation-axonometric-render="true" className="h-full w-full object-contain" src={render.dataUrl} alt="Aksonometri sirkulasi lantai terurai" />
         <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${slideWidth} ${slideHeight * 0.87}`} aria-hidden="true">
-          {render.points.map(p => <text key={p.id} x={p.x - 12} y={p.y - 9} textAnchor="end" fontFamily="Manrope, sans-serif" fontSize="13" fill="var(--circulation-ink)">{data.floors.find(f => f.id === p.id)?.name}</text>)}
+          {data.floors.map(f => {
+            const corners = render.points.filter(p => p.id.startsWith(`${f.id}|`));
+            const left = corners.reduce<(typeof corners)[number] | undefined>((best, p) => !best || p.x < best.x ? p : best, undefined);
+            return left ? <text key={f.id} x={left.x - 12} y={left.y - 9} textAnchor="end" fontFamily="Manrope, sans-serif" fontSize="13" fill="var(--circulation-ink)">{f.name}</text> : null;
+          })}
         </svg>
       </> : <div className="grid h-full place-items-center font-sans text-lg">{!data.floors.length ? "Belum ada lantai dengan tangga atau lift." : failed ? "Aksonometri sirkulasi tidak dapat ditampilkan di perangkat ini." : "Menyiapkan aksonometri sirkulasi…"}</div>}
     </div>
