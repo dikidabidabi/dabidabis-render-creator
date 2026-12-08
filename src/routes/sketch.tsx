@@ -334,6 +334,8 @@ type Level = {
   typicalHeight?: number; // m, tinggi tiap lantai tipikal (default TYPICAL_FLOOR_H)
   /** Tampilkan kotak Detail 3D level ini di halaman Model 3D. Default false. */
   detail3d?: boolean;
+  /** Aktifkan satu slide Aksonometri Full semua lantai di Presentasi. Default false. */
+  fullAxonometric?: boolean;
   /** Masterplan: jika level ini adalah massa tambahan di atas bangunan lain,
    *  simpan id layer induknya. Total luas bangunan akan diakumulasi ke induk. */
   parentLayerId?: string;
@@ -1024,6 +1026,7 @@ function normalizeSketch(s: any): Sketch {
         typicalHeight: Number.isFinite(Number(lv.typicalHeight)) && Number(lv.typicalHeight) > 0 ? Number(lv.typicalHeight) : undefined,
         ...(typeof lv.parentLayerId === "string" && lv.parentLayerId ? { parentLayerId: lv.parentLayerId } : {}),
         ...(lv.detail3d === true ? { detail3d: true } : {}),
+        ...(lv.fullAxonometric === true ? { fullAxonometric: true } : {}),
       }))
     : [];
   let lines: Line[] = Array.isArray(s?.lines) ? s.lines : [];
@@ -2818,6 +2821,19 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
           if (l.id !== lvlId) return l;
           const { detail3d: _old, ...rest } = l;
           return on ? { ...rest, detail3d: true } : rest;
+        }),
+      });
+    },
+    [levels, onChange],
+  );
+
+  const setLevelFullAxonometric = useCallback(
+    (lvlId: string, on: boolean) => {
+      onChange({
+        levels: levels.map((l) => {
+          if (l.id !== lvlId) return l;
+          const { fullAxonometric: _old, ...rest } = l;
+          return on ? { ...rest, fullAxonometric: true } : rest;
         }),
       });
     },
@@ -16143,6 +16159,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             onSetTypical={setLevelTypical}
             onSetTypicalHeight={setLevelTypicalHeight}
             onSetDetail3d={mode === "sketch" ? setLevelDetail3d : undefined}
+            onSetFullAxonometric={mode === "sketch" ? setLevelFullAxonometric : undefined}
             onRenameLayer={renameLayer}
             onToggleLockLayer={toggleLock}
             onToggleHiddenLayer={toggleHidden}
@@ -16730,6 +16747,7 @@ function LevelsPanel({
   onSetTypical,
   onSetTypicalHeight,
   onSetDetail3d,
+  onSetFullAxonometric,
   onRenameLayer,
   onToggleLockLayer,
   onToggleHiddenLayer,
@@ -16758,6 +16776,8 @@ function LevelsPanel({
   onSetTypicalHeight: (id: string, meters: number) => void;
   /** Sketsa saja: centang "Detail 3D" untuk menampilkan kotak detail di Model 3D. */
   onSetDetail3d?: (id: string, on: boolean) => void;
+  /** Satu pilihan aktif pada level mana pun memunculkan satu slide bersama. */
+  onSetFullAxonometric?: (id: string, on: boolean) => void;
   onRenameLayer: (id: string, name: string) => void;
   onToggleLockLayer: (id: string) => void;
   onToggleHiddenLayer: (id: string) => void;
@@ -17063,19 +17083,37 @@ function LevelsPanel({
               </div>
 
 
-              {onSetDetail3d && (
-                <label
-                  className="mt-2 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
-                  title="Tampilkan kotak Detail 3D level ini (lantai, dinding, pintu, jendela) di halaman Model 3D"
-                >
-                  <Checkbox
-                    checked={!!lvl.detail3d}
-                    onCheckedChange={(v) => onSetDetail3d(lvl.id, v === true)}
-                    aria-label={`Detail 3D ${displayNames[lvl.id] ?? lvl.name}`}
-                    className="h-3.5 w-3.5"
-                  />
-                  Detail 3D
-                </label>
+              {(onSetDetail3d || onSetFullAxonometric) && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  {onSetDetail3d && (
+                    <label
+                      className="flex w-fit cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                      title="Tampilkan kotak Detail 3D level ini (lantai, dinding, pintu, jendela) di halaman Model 3D"
+                    >
+                      <Checkbox
+                        checked={!!lvl.detail3d}
+                        onCheckedChange={(v) => onSetDetail3d(lvl.id, v === true)}
+                        aria-label={`Detail 3D ${displayNames[lvl.id] ?? lvl.name}`}
+                        className="h-3.5 w-3.5"
+                      />
+                      Detail 3D
+                    </label>
+                  )}
+                  {onSetFullAxonometric && (
+                    <label
+                      className="flex w-fit cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                      title="Tampilkan satu slide Aksonometri Full semua lantai di halaman Presentasi"
+                    >
+                      <Checkbox
+                        checked={!!lvl.fullAxonometric}
+                        onCheckedChange={(v) => onSetFullAxonometric(lvl.id, v === true)}
+                        aria-label={`Aksonometri Full ${displayNames[lvl.id] ?? lvl.name}`}
+                        className="h-3.5 w-3.5"
+                      />
+                      Aksonometri Full
+                    </label>
+                  )}
+                </div>
               )}
 
               {!isActive && (

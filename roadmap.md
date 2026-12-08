@@ -49,3 +49,4 @@
 - [x] Unduh PDF per slide A1/A2 resolusi tinggi di Presentasi
 - [x] Potongan 3D: tangga terpotong tampil sesuai arah potong; potongan memanjang masif bergerigi dengan pelat miring.
 - [x] Clading: marquee titik, copy/instance/paste antar level, geser XYZ, potongan di denah detail.
+- [ ] Ceklis Aksonometri Full per level (bawaan nonaktif) dan satu slide semua lantai dengan sudut Detail 3D; simpan, uji aturan, dan periksa alur Sketsa → Presentasi.
