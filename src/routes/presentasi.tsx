@@ -5406,7 +5406,43 @@ function Section3dSlideBody({ slide }: { slide: Extract<Slide, { kind: "section3
   }, [sketch]);
   const roomLegend = useMemo(() => cut.showLegend === true ? section3dRoomLegend(sketch, cut) : undefined, [sketch, cut]);
   const frame = useSlideFrame();
-  return <Section3dSlide label={label} cut={{ p1: cut.p1, p2: cut.p2 }} pxPerMeter={props.ppm} levels={props.levels} slabs={props.slabs} grids={props.grids} style={props.style} stairs={props.stairs} slideWidth={frame.w} slideHeight={frame.h} bare={frame.bare} {...(roomLegend ? { roomLegend } : {})} />;
+  return <Section3dSlide label={label} cut={{ p1: cut.p1, p2: cut.p2 }} pxPerMeter={props.ppm} levels={props.levels} slabs={props.slabs} grids={props.grids} style={props.style} stairs={props.stairs} slideWidth={frame.w} slideHeight={frame.h} bare={frame.bare} {...(roomLegend ? { roomLegend } : {})}
+    keyPlan={<Section3dKeyPlan sketch={sketch} cut={cut} label={label} />} />;
+}
+
+/** Key plan Potongan 3D: denah lantai dasar (MDPL terdekat 0) + garis potong aktif, tanpa kotak. */
+function Section3dKeyPlan({ sketch, cut, label }: { sketch: Sketch; cut: SectionCut; label: string }) {
+  const pxPerM = 1 / sketchMetersPerSketchPx(sketch.scale);
+  const levels = [...(sketch.levels ?? [])].filter((lv) => (sketch.layers ?? []).some((layer) => layer.levelId === lv.id && layer.points.length >= 3));
+  const level = levels.sort((a, b) => Math.abs(Number(a.mdpl) || 0) - Math.abs(Number(b.mdpl) || 0))[0] ?? (sketch.levels ?? [])[0];
+  const layers = (sketch.layers ?? []).filter((layer) => layer.levelId === level?.id && layer.points.length >= 3);
+  const lines = (sketch.lines ?? []).filter((line) => line.levelId === level?.id);
+  const points = [...layers.flatMap((layer) => layer.points), ...lines.flatMap((line) => [line.a, line.b]), cut.p1, cut.p2];
+  const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
+  const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
+  const size = Math.max(maxX - minX, maxY - minY, 1);
+  const pad = size * 0.1;
+  const box = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+  const sw = Math.max(box.w, box.h);
+  const marker = sw * 0.045;
+  const dx = cut.p2.x - cut.p1.x, dy = cut.p2.y - cut.p1.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const ends = [{ p: cut.p1, sign: -1 }, { p: cut.p2, sign: 1 }].map(({ p, sign }) => ({ x: p.x + ux * marker * 1.3 * sign, y: p.y + uy * marker * 1.3 * sign }));
+  return <div data-section3d-keyplan="true" style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%" }}>
+    <div style={{ fontFamily: "Sora, sans-serif", fontSize: 12, fontWeight: 800, lineHeight: 1.2, marginBottom: 4, color: "var(--architectural-caption-ink, #283b3a)" }}>KEY PLAN · {level?.name ?? ""}</div>
+    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} preserveAspectRatio="xMidYMid meet" style={{ flex: 1, minHeight: 0, width: "100%", display: "block", overflow: "visible" }} aria-label={`Key plan garis potong ${label}`}>
+      {layers.map((layer) => (
+        <polygon key={layer.id} points={layer.points.map((point) => `${point.x},${point.y}`).join(" ")} fill={isVoid(layer.name) ? "#ffffff" : "#eeeeea"} stroke="#777777" strokeWidth={sw * 0.0014} />
+      ))}
+      {level && <MaterialEdges lines={lines} segmentationLines={sketch.lines ?? []} levelId={level.id} edgeAttrs={sketch.edgeAttrs ?? {}} pxPerM={pxPerM} sw={sw} />}
+      <line data-section3d-keyplan-cut="true" x1={cut.p1.x} y1={cut.p1.y} x2={cut.p2.x} y2={cut.p2.y} stroke="#e85d3a" strokeWidth={sw * 0.008} strokeDasharray={`${sw * 0.03} ${sw * 0.012} ${sw * 0.006} ${sw * 0.012}`} />
+      {ends.map((end, i) => <g key={i}>
+        <circle cx={end.x} cy={end.y} r={marker} fill="#e85d3a" stroke="#111111" strokeWidth={sw * 0.002} />
+        <text x={end.x} y={end.y} textAnchor="middle" dominantBaseline="central" fontFamily="Sora, sans-serif" fontSize={marker * 1.05} fontWeight={800} fill="#ffffff">{label}</text>
+      </g>)}
+    </svg>
+  </div>;
 }
 
 function DetailSectionBody({ slide }: { slide: Extract<Slide, { kind: "detail-section" }> }) {

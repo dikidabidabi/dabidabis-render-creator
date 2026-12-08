@@ -2,7 +2,7 @@
 // sebenarnya dibelah garis potong, dilihat perspektif satu titik hilang.
 // Gambar 3D dirender sekali ke PNG; bidang potong (poché) dan label lantai
 // digambar sebagai SVG di atasnya agar tegas dan ikut terekspor.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { buildLevelDetail3d, type Detail3dInput, type Detail3dKind, type Detail3dPrism } from "@/lib/level-detail-3d";
 import {
   SECTION3D_PALETTE, clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, section3dFloors, section3dFrame, section3dStairs, sectionCutFaces,
@@ -42,6 +42,8 @@ export type Section3dSlideProps = {
   bare?: boolean;
   roomLegend?: Section3dRoomLegend;
   stairs?: Section3dStair[];
+  /** Key plan garis potong; tanpa kotak, di atas Keterangan (bukan di Panel Arsitektur). */
+  keyPlan?: ReactNode;
 };
 
 type Section3dPalette = (typeof SECTION3D_PALETTE)[keyof typeof SECTION3D_PALETTE];
@@ -54,7 +56,7 @@ const SECTION3D_LEGEND = (palette: Section3dPalette) => [
   { fill: "#a8743f", stroke: palette.edge, text: "Pintu", short: "Pintu" },
 ];
 
-export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, style, slideWidth, slideHeight, bare = false, roomLegend, stairs = [] }: Section3dSlideProps) {
+export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, style, slideWidth, slideHeight, bare = false, roomLegend, stairs = [], keyPlan }: Section3dSlideProps) {
   const palette = SECTION3D_PALETTE[style];
   const sourceKey = useMemo(() => JSON.stringify({ cut, pxPerMeter, levels, slabs, grids, style, stairs }), [cut, pxPerMeter, levels, slabs, grids, style, stairs]);
   const data = useMemo(() => {
@@ -213,7 +215,8 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
         <div style={{ fontFamily: "Sora, sans-serif", fontSize: 28, fontWeight: 800 }}>POTONGAN 3D {label}</div>
         <div style={{ fontFamily: "Manrope, sans-serif", fontSize: 16, marginTop: 4 }}>Perspektif potongan dari Detail 3D semua lantai</div>
       </div>
-      <aside aria-label={`Legenda Potongan 3D ${label}`} data-section3d-legend="true" style={{ position: "absolute", right: "2%", top: "13%", width: asideW, maxHeight: slideHeight * 0.84, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", background: "var(--architectural-caption-surface)", color: "var(--architectural-caption-ink)", padding: "16px 18px", fontFamily: "Manrope, sans-serif" }}>
+      {keyPlan && <div style={{ position: "absolute", right: "2%", top: "3%", width: "15%", minWidth: 120, height: "16.666%" }}>{keyPlan}</div>}
+      <aside aria-label={`Legenda Potongan 3D ${label}`} data-section3d-legend="true" style={{ position: "absolute", right: "2%", top: keyPlan ? "21.5%" : "13%", width: asideW, maxHeight: slideHeight * (keyPlan ? 0.765 : 0.84), display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", background: "var(--architectural-caption-surface)", color: "var(--architectural-caption-ink)", padding: "16px 18px", fontFamily: "Manrope, sans-serif" }}>
         <div style={{ fontFamily: "Sora, sans-serif", fontSize: 18, fontWeight: 800, marginBottom: 10 }}>Keterangan</div>
         {SECTION3D_LEGEND(palette).map((item) => <div key={item.text} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13, padding: "4px 0" }}>
           <span style={{ width: 22, height: 14, flex: "0 0 22px", background: item.fill, border: `1.5px solid ${item.stroke}` }} />{item.text}
