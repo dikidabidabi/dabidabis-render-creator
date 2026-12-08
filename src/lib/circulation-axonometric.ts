@@ -20,6 +20,34 @@ const points = (r: polygonClipping.Ring): P[] => {
   if (first && last && first.x === last.x && first.y === last.y) out.pop();
   return out;
 };
+const round = (v: number) => Math.round(v * 1e6) / 1e6;
+const roundPolygon = (polygon: Polygon): Polygon => polygon.map(r => r.map(([x, y]) => [round(x), round(y)] as [number, number]));
+function safeUnion(shapes: Polygon[]): polygonClipping.MultiPolygon {
+  if (!shapes.length) return [];
+  const rounded = shapes.map(roundPolygon);
+  try {
+    return polygonClipping.union(rounded[0] ?? [], ...rounded.slice(1));
+  } catch {
+    // Satukan satu per satu dan lewati bentuk yang tidak valid.
+    let out: polygonClipping.MultiPolygon = [];
+    for (const shape of rounded) {
+      try { out = out.length ? polygonClipping.union(out, shape) : [shape]; } catch { /* lewati */ }
+    }
+    return out;
+  }
+}
+const centroid = (pts: P[]): P => ({ x: pts.reduce((s, p) => s + p.x, 0) / Math.max(1, pts.length), y: pts.reduce((s, p) => s + p.y, 0) / Math.max(1, pts.length) });
+function inRing(p: P, r: polygonClipping.Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i], b = r[j];
+    if (!a || !b) continue;
+    if ((a[1] > p.y) !== (b[1] > p.y) && p.x < ((b[0] - a[0]) * (p.y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+const insideMask = (p: P, mask: polygonClipping.MultiPolygon) => mask.some(poly => !!poly[0] && inRing(p, poly[0]) && !poly.slice(1).some(h => inRing(p, h)));
+
 export function circulationModels(input: Detail3dInput): { focus: Detail3dModel; context: Detail3dModel } {
   const model = buildLevelDetail3d(input);
   const ppm = input.pxPerMeter > 0 ? input.pxPerMeter : 1;
@@ -35,8 +63,8 @@ export function circulationModels(input: Detail3dInput): { focus: Detail3dModel;
       if (b) highlighted.push([ring(wallBandPolygon({ a, b }, 0.2, 0.2))]);
     });
   }
-  const mask = highlighted.length ? polygonClipping.union(highlighted[0] ?? [], ...highlighted.slice(1)) : [];
-  const floorMask = floorShapes.length ? polygonClipping.union(floorShapes[0] ?? [], ...floorShapes.slice(1)) : [];
+  const mask = safeUnion(highlighted);
+  const floorMask = safeUnion(floorShapes);
   const focus: Detail3dPrism[] = [], context: Detail3dPrism[] = [];
   for (const prism of model.prisms) {
     if (["ceiling", "ceilingFrame", "cladingFrame"].includes(prism.kind)) continue;
@@ -51,8 +79,16 @@ export function circulationModels(input: Detail3dInput): { focus: Detail3dModel;
           ...(cap && prism.slopes ? { slopes: { ...prism.slopes, top: { origin: { x: 0, y: 0 }, offset: 0, dx: 0, dy: 0 } } } : {}) });
       }
     };
-    cut(selectedMask.length ? polygonClipping.intersection(source, selectedMask) : [], focus, false);
-    cut(selectedMask.length ? polygonClipping.difference(source, selectedMask) : [source], context, true);
+    if (!selectedMask.length) { cut([source], context, true); continue; }
+    try {
+      const rounded = roundPolygon(source);
+      cut(polygonClipping.intersection(rounded, selectedMask), focus, false);
+      cut(polygonClipping.difference(rounded, selectedMask), context, true);
+    } catch {
+      // Geometri yang tidak dapat dipotong tidak boleh menggagalkan seluruh slide:
+      // klasifikasikan utuh menurut titik tengahnya.
+      cut([source], insideMask(centroid(prism.outer), selectedMask) ? focus : context, !insideMask(centroid(prism.outer), selectedMask));
+    }
   }
   return { focus: { ...model, prisms: focus }, context: { ...model, prisms: context, wallHeight: Math.min(model.wallHeight, 2) } };
 }
