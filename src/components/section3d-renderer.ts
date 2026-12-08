@@ -4,7 +4,7 @@
 // memakai fungsi project yang dikembalikan.
 import * as THREE from "three";
 import type { Detail3dKind, Detail3dPrism } from "@/lib/level-detail-3d";
-import { DETAIL3D_KIND_STYLE, detail3dPrismGeometry } from "@/lib/level-detail-3d-mesh";
+import { DETAIL3D_KIND_STYLE, detail3dCleanEdges, detail3dPrismGeometry } from "@/lib/level-detail-3d-mesh";
 import type { Section3dFrame } from "@/lib/section-3d";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
@@ -126,16 +126,18 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
     disposables.push(edgeMat);
 
     for (const part of parts) {
-      const buckets = new Map<Detail3dKind, THREE.BufferGeometry[]>();
+      const buckets = new Map<Detail3dKind, { geos: THREE.BufferGeometry[]; prisms: Detail3dPrism[] }>();
       for (const prism of part.prisms) {
         const geo = detail3dPrismGeometry(prism, cx, cy);
         if (!geo) continue;
         fixWinding(geo);
-        const arr = buckets.get(prism.kind) ?? [];
-        arr.push(geo);
-        buckets.set(prism.kind, arr);
+        const bucket = buckets.get(prism.kind) ?? { geos: [], prisms: [] };
+        bucket.geos.push(geo);
+        bucket.prisms.push(prism);
+        buckets.set(prism.kind, bucket);
       }
-      for (const [kind, geos] of buckets) {
+      for (const [kind, bucket] of buckets) {
+        const { geos, prisms } = bucket;
         const geo = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
         if (geo !== geos[0]) geos.forEach((g) => g.dispose());
         if (!geo) continue;
@@ -143,8 +145,8 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
         const { material: m, style } = matFor(kind);
         let edgesGeo: LineSegmentsGeometry | null = null;
         if (style.edges) {
-          const raw = new THREE.EdgesGeometry(geo, 25);
-          edgesGeo = new LineSegmentsGeometry().fromEdgesGeometry(raw);
+          const raw = detail3dCleanEdges(geo, prisms, cx, cy, 25);
+          edgesGeo = new LineSegmentsGeometry().setPositions(Array.from(raw.getAttribute("position").array));
           raw.dispose();
           disposables.push(edgesGeo);
         }

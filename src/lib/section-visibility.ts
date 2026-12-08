@@ -1,5 +1,6 @@
 import { detail3dBottomAt, detail3dTopAt, type Detail3dPrism } from "./level-detail-3d";
 import { sectionCoords, type Section3dFrame } from "./section-3d";
+import { detail3dVerticalSeams, detail3dVisibleVerticalSegments } from "./detail3d-seams";
 
 type Vertex = { s: number; h: number; d: number };
 export type SectionVisibleLine = { a: { s: number; h: number }; b: { s: number; h: number } };
@@ -13,6 +14,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFrame): SectionVisibleLine[] {
   const edges: Array<{ a: Vertex; b: Vertex }> = [];
   const shields: Shield[] = [];
+  const seams = detail3dVerticalSeams(prisms);
   for (const prism of prisms) for (const ring of [prism.outer, ...prism.holes]) {
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length];
@@ -20,7 +22,10 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
       const a = { ...sectionCoords(frame, p), h: detail3dBottomAt(prism, p) };
       const b = { ...sectionCoords(frame, q), h: detail3dBottomAt(prism, q) };
       const t0 = detail3dTopAt(prism, p), t1 = detail3dTopAt(prism, q);
-      edges.push({ a, b }, { a: { ...a, h: t0 }, b: { ...b, h: t1 } }, { a, b: { ...a, h: t0 } });
+      edges.push({ a, b }, { a: { ...a, h: t0 }, b: { ...b, h: t1 } });
+      for (const [bottom, top] of detail3dVisibleVerticalSegments(seams, prism.kind, p.x, p.y, a.h, t0)) {
+        edges.push({ a: { ...a, h: bottom }, b: { ...a, h: top } });
+      }
       if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: Math.max(t0, t1), t0, t1 } : { a: b, b: a, top: Math.max(t0, t1), t0: t1, t1: t0 });
     });
   }

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { detail3dBottomAt, detail3dTopAt, type Detail3dKind, type Detail3dPrism } from "@/lib/level-detail-3d";
+import { detail3dVerticalSeams, detail3dVisibleVerticalSegments, type Detail3dVerticalSeams } from "@/lib/detail3d-seams";
 
 /** Semua jenis dinding (bata, beton, konsep) sama-sama putih di Detail 3D. */
 export const DETAIL3D_WALL_COLOR = "#ffffff";
@@ -58,23 +59,62 @@ export function detail3dPrismGeometry(prism: Detail3dPrism, cx: number, cy: numb
   return geo;
 }
 
-export type Detail3dMesh = { key: string; kind: Detail3dKind; color?: string; geometry: THREE.BufferGeometry };
+/** Tepi prisma tanpa garis tegak internal pada pertemuan dua dinding sebidang. */
+export function detail3dCleanEdges(
+  geometry: THREE.BufferGeometry,
+  prisms: Detail3dPrism[],
+  cx: number,
+  cy: number,
+  threshold = 20,
+  knownSeams?: Detail3dVerticalSeams,
+): THREE.BufferGeometry {
+  const raw = new THREE.EdgesGeometry(geometry, threshold);
+  const position = raw.getAttribute("position");
+  const kind = prisms[0]?.kind;
+  const seams = knownSeams ?? detail3dVerticalSeams(prisms);
+  const positions: number[] = [];
+  const append = (x: number, y: number, z: number) => positions.push(x, y, z);
+  for (let index = 0; index + 1 < position.count; index += 2) {
+    const ax = position.getX(index), ay = position.getY(index), az = position.getZ(index);
+    const bx = position.getX(index + 1), by = position.getY(index + 1), bz = position.getZ(index + 1);
+    const vertical = kind && Math.abs(ax - bx) < 1e-6 && Math.abs(az - bz) < 1e-6;
+    if (!vertical) {
+      append(ax, ay, az); append(bx, by, bz);
+      continue;
+    }
+    for (const [bottom, top] of detail3dVisibleVerticalSegments(seams, kind, ax + cx, az + cy, ay, by)) {
+      append(ax, bottom, az); append(ax, top, az);
+    }
+  }
+  raw.dispose();
+  const cleaned = new THREE.BufferGeometry();
+  cleaned.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  return cleaned;
+}
+
+export type Detail3dMesh = { key: string; kind: Detail3dKind; color?: string; geometry: THREE.BufferGeometry; edgesGeometry?: THREE.BufferGeometry };
+
+const SEAM_FREE_KINDS = new Set<Detail3dKind>(["wall", "concrete", "concept", "parapet"]);
 
 export function detail3dMergedMeshes(prisms: Detail3dPrism[], cx: number, cy: number): Detail3dMesh[] {
-  const buckets = new Map<string, { kind: Detail3dKind; color?: string; geos: THREE.BufferGeometry[] }>();
+  const buckets = new Map<string, { kind: Detail3dKind; color?: string; geos: THREE.BufferGeometry[]; prisms: Detail3dPrism[] }>();
   for (const prism of prisms) {
     const key = prism.kind === "floor" ? `floor:${prism.color ?? ""}` : prism.kind;
     const geo = detail3dPrismGeometry(prism, cx, cy);
     if (!geo) continue;
-    const bucket = buckets.get(key) ?? { kind: prism.kind, ...(prism.color ? { color: prism.color } : {}), geos: [] };
+    const bucket = buckets.get(key) ?? { kind: prism.kind, ...(prism.color ? { color: prism.color } : {}), geos: [], prisms: [] };
     bucket.geos.push(geo);
+    bucket.prisms.push(prism);
     buckets.set(key, bucket);
   }
   const out: Detail3dMesh[] = [];
   for (const [key, bucket] of buckets) {
     const merged = bucket.geos.length === 1 ? bucket.geos[0]! : mergeGeometries(bucket.geos, false);
     if (merged && merged !== bucket.geos[0]) bucket.geos.forEach((g) => g.dispose());
-    if (merged) out.push({ key, kind: bucket.kind, ...(bucket.color ? { color: bucket.color } : {}), geometry: merged });
+    if (merged) {
+      const edgesGeometry = SEAM_FREE_KINDS.has(bucket.kind) ? detail3dCleanEdges(merged, bucket.prisms, cx, cy) : undefined;
+      out.push({ key, kind: bucket.kind, ...(bucket.color ? { color: bucket.color } : {}), geometry: merged, ...(edgesGeometry ? { edgesGeometry } : {}) });
+    }
   }
   return out;
 }

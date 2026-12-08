@@ -118,22 +118,22 @@ export function renderDetail3dAxo(parts: AxoPart[], points: AxoPoint[], width: n
         scene.add(mesh);
         disposables.push(m.geometry, material);
         if (override) {
-          const edgeGeo = new THREE.EdgesGeometry(m.geometry, 20);
+          const edgeGeo = m.edgesGeometry ?? new THREE.EdgesGeometry(m.geometry, 20);
           const edgeMat = new THREE.LineBasicMaterial({ color: override.edges, transparent, opacity: override.opacity });
           const edges = new THREE.LineSegments(edgeGeo, edgeMat);
           edges.position.y = base;
           scene.add(edges);
           disposables.push(edgeGeo, edgeMat);
         } else if (style.edges && brightEdgeMat) {
-          const raw = new THREE.EdgesGeometry(m.geometry, 20);
-          const edgeGeo = new LineSegmentsGeometry().fromEdgesGeometry(raw);
+          const raw = m.edgesGeometry ?? new THREE.EdgesGeometry(m.geometry, 20);
+          const edgeGeo = new LineSegmentsGeometry().setPositions(Array.from(raw.getAttribute("position").array));
           raw.dispose();
           const edges = new LineSegments2(edgeGeo, brightEdgeMat);
           edges.position.y = base;
           scene.add(edges);
           disposables.push(edgeGeo);
         } else if (style.edges) {
-          const edgeGeo = new THREE.EdgesGeometry(m.geometry, 20);
+          const edgeGeo = m.edgesGeometry ?? new THREE.EdgesGeometry(m.geometry, 20);
           const edgeMat = new THREE.LineBasicMaterial({ color: style.edges });
           const edges = new THREE.LineSegments(edgeGeo, edgeMat);
           edges.position.y = base;

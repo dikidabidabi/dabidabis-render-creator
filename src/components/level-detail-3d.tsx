@@ -183,7 +183,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
       setSelectedObject(""); setIsolated(false); setVertexIds([]); setVertexMode(false); setMarquee(false);
     }
   }, [objectMeshes, selectedObject]);
-  useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
+  useEffect(() => () => meshes.forEach((m) => { m.geometry.dispose(); m.edgesGeometry?.dispose(); }), [meshes]);
   const fileBase = (title ?? `Detail 3D ${levelName}`).replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "detail3d";
   const [exporting, setExporting] = useState(false);
   const exportModel = async (format: "obj" | "glb") => {
@@ -400,7 +400,9 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                       depthWrite={!transparent}
                       side={THREE.DoubleSide}
                     />
-                    {style.edges && <Edges threshold={20} color={style.edges} />}
+                    {style.edges && (m.edgesGeometry ? <lineSegments geometry={m.edgesGeometry}>
+                      <lineBasicMaterial color={style.edges} toneMapped={false} />
+                    </lineSegments> : <Edges threshold={20} color={style.edges} />)}
                   </mesh>
                 );
               })}
