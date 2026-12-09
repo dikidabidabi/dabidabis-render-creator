@@ -26,6 +26,7 @@ function addSpan(map: Detail3dVerticalSeams, kind: Detail3dKind, point: Point, b
 export function detail3dVerticalSeams(prisms: Detail3dPrism[], renderPoint: (point: Point) => Point = point => point): Detail3dVerticalSeams {
   const edges = new Map<string, EdgeUse[]>();
   for (const prism of prisms) {
+    if (!["wall", "concrete", "concept", "parapet"].includes(prism.kind)) continue;
     for (const ring of [prism.outer, ...prism.holes]) {
       for (let index = 0; index < ring.length; index++) {
         const a = ring[index];

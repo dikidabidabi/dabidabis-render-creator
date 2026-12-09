@@ -86,3 +86,21 @@ test("proyeksi Detail potongan tidak menggambar sambungan vertikal di atas pintu
     && Math.abs(line.a.s - 2) < 1e-5 && Math.max(line.a.h, line.b.h) > 2.4 + 1e-5);
   assert.equal(above.length, 0);
 });
+
+test("garis sambungan tetap hilang pada koordinat pecahan setelah model dipusatkan", () => {
+  const walls = doorModel().prisms.filter(prism => prism.kind === "wall").map(prism => ({
+    ...prism, outer: prism.outer.map(point => ({ x: point.x + 11.123456, y: point.y + 23.654321 })),
+  }));
+  const [mesh] = detail3dMergedMeshes(walls, 7.345678, 18.876543);
+  assert.ok(mesh?.edgesGeometry);
+  const position = mesh.edgesGeometry.getAttribute("position");
+  const seamX = Math.fround(2 + 11.123456 - 7.345678);
+  let above = 0;
+  for (let index = 0; index + 1 < position.count; index += 2) {
+    if (Math.abs(position.getX(index) - seamX) > 1e-6 || Math.abs(position.getX(index + 1) - seamX) > 1e-6) continue;
+    if (Math.abs(position.getZ(index) - position.getZ(index + 1)) > 1e-6) continue;
+    if (Math.max(position.getY(index), position.getY(index + 1)) > 2.4 + 1e-5) above++;
+  }
+  assert.equal(above, 0);
+  mesh.geometry.dispose(); mesh.edgesGeometry.dispose();
+});
