@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Bersihkan garis pertemuan dinding di atas pintu/jendela pada Detail 3D, Detail potongan, dan Potongan 3D; pertahankan kusen dan sudut nyata.
+
 - [x] 3D Object: bentuk solid tanpa rangka, material bawaan/manual, kotak dan garis bidang tertutup.
 - [x] 3D Object: operasi clading, copy/instance/paste, geser/extrude, isolasi dan vertex XYZ.
 - [x] 3D Object: tampil bermaterial pada denah, detail, Detail potongan dan Potongan 3D; 64 tes lulus; alur kotak/garis, extrude, material, simpan, isolasi/multi-vertex dan seluruh slide diuji dengan akun uji; stylus fisik belum diuji.

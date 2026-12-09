@@ -71,7 +71,11 @@ export function detail3dCleanEdges(
   const raw = new THREE.EdgesGeometry(geometry, threshold);
   const position = raw.getAttribute("position");
   const kind = prisms[0]?.kind;
-  const seams = knownSeams ?? detail3dVerticalSeams(prisms);
+  // Match the Float32 coordinates Three.js actually stores after centering.
+  const seams = knownSeams ?? detail3dVerticalSeams(prisms, point => ({
+    x: Math.fround(point.x - cx) + cx,
+    y: Math.fround(point.y - cy) + cy,
+  }));
   const positions: number[] = [];
   const append = (x: number, y: number, z: number) => positions.push(x, y, z);
   for (let index = 0; index + 1 < position.count; index += 2) {

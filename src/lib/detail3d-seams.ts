@@ -23,7 +23,7 @@ function addSpan(map: Detail3dVerticalSeams, kind: Detail3dKind, point: Point, b
  * Sisi denah yang sama dengan arah berlawanan berarti kedua prisma benar-benar
  * bersentuhan, bukan hanya bertemu pada satu titik sudut.
  */
-export function detail3dVerticalSeams(prisms: Detail3dPrism[]): Detail3dVerticalSeams {
+export function detail3dVerticalSeams(prisms: Detail3dPrism[], renderPoint: (point: Point) => Point = point => point): Detail3dVerticalSeams {
   const edges = new Map<string, EdgeUse[]>();
   for (const prism of prisms) {
     for (const ring of [prism.outer, ...prism.holes]) {
@@ -51,8 +51,8 @@ export function detail3dVerticalSeams(prisms: Detail3dPrism[]): Detail3dVertical
         const bottom = Math.max(first.prism.bottom, second.prism.bottom);
         const top = Math.min(first.prism.top, second.prism.top);
         if (!(top - bottom > EPS)) continue;
-        addSpan(seams, first.prism.kind, first.a, bottom, top);
-        addSpan(seams, first.prism.kind, first.b, bottom, top);
+        addSpan(seams, first.prism.kind, renderPoint(first.a), bottom, top);
+        addSpan(seams, first.prism.kind, renderPoint(first.b), bottom, top);
       }
     }
   }
