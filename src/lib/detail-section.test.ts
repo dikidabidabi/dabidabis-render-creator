@@ -50,6 +50,12 @@ test("potongan menyertakan selubung dan rangka clading serta balok 70 cm", () =>
   assert.ok(result.groups.some(g => g.kind === "cladingFrame"));
   assert.ok(result.beyond.some(p => p.kind === "slab" && Math.abs(p.top - p.bottom - 0.7) < 1e-6));
 });
+test("detail potongan memakai puncak slab −50 mm dan ketebalan level 400 mm", () => {
+  const result = buildDetailSection({ ...sketch, floors: sketch.floors?.map(floor => ({ ...floor, thicknessMm: 400 })) }, cut, 100);
+  assert.ok(result);
+  assert.ok(result.beyond.some(part => part.kind === "slab" && part.bottom === -0.45 && part.top === -0.05));
+  assert.ok(result.beyond.some(part => part.kind === "slab" && part.bottom === -1.15 && part.top === -0.45));
+});
 test("hatch dinding berbeda dari beton, clading tidak memakai hatch beton", () => {
   assert.equal(detailSectionHatch("wall"), "wall");
   assert.equal(detailSectionHatch("concrete"), "concrete");

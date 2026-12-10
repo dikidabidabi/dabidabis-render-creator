@@ -57,6 +57,9 @@ import {
   type Floor,
   type FloorMode,
   FLOOR_THICKNESS_MM,
+  FLOOR_THICKNESS_MIN_MM,
+  FLOOR_THICKNESS_MAX_MM,
+  normalizeFloorThicknessMm,
   findCycleThroughSegment,
   genFloorId,
   pointToSegmentDist,
@@ -508,7 +511,7 @@ type Sketch = {
   doors?: Door[]; // Notasi pintu 2D — tidak mengubah massa 3D
   windows?: Window[]; // Notasi jendela 2D — tidak mengubah massa 3D
   circles?: Circle[]; // Lingkaran (center + radius), tidak memengaruhi massa 3D
-  floors?: Floor[]; // Lantai (slab) — entitas terpisah, di-extrude 150mm ke bawah dari MDPL level
+  floors?: Floor[]; // Pelat per level; puncak struktur 50 mm di bawah FFL, tebal 130–400 mm
   roofs?: Roof[]; // Atap (pelana/limasan) — di-extrude otomatis di Model 3D
   parkingAreas?: ParkingArea[]; // Area parkir (bounding box) per level
   ramps?: Ramp[]; // Ramp antar level
@@ -1223,7 +1226,7 @@ function normalizeSketch(s: any): Sketch {
           levelId: lid,
           outer,
           holes: holes.length ? holes : undefined,
-          thicknessMm: Number.isFinite(Number(f.thicknessMm)) && Number(f.thicknessMm) > 0 ? Number(f.thicknessMm) : 150,
+          thicknessMm: normalizeFloorThicknessMm(f.thicknessMm),
           createdAt: Number.isFinite(Number(f.createdAt)) ? Number(f.createdAt) : Date.now(),
         });
       }
@@ -3164,8 +3167,13 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
     if (sel?.kind && sel.kind !== parkingKind) setParkingKind(sel.kind);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parkingSelectedId, sketch.parkingAreas]);
-  // Floor tool — pembuat slab lantai (entitas Floor, 150mm ke bawah dari MDPL level)
+  // Floor tool — ketebalan tersimpan pada setiap pelat; slider berlaku per level aktif.
   const [floorMode, setFloorMode] = useState<FloorMode>("rect");
+  const [floorThicknessDrafts, setFloorThicknessDrafts] = useState<Record<string, number>>({});
+  const floorsAtActiveLevel = (sketch.floors ?? []).filter((floor) => floor.levelId === activeLvlId);
+  const floorThicknessMm = normalizeFloorThicknessMm(
+    floorsAtActiveLevel[0]?.thicknessMm ?? floorThicknessDrafts[activeLvlId ?? ""] ?? FLOOR_THICKNESS_MM,
+  );
   const [floorDraft, setFloorDraft] = useState<
     | { outer: Point[] | null; holes: Point[][]; levelId: string | null; replaceFloorId?: string }
     | null
@@ -8223,8 +8231,8 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
   );
 
 
-  // Commit floor (slab) — outer polygon + optional holes. Nama lantai otomatis
-  // mengikuti nama level aktif. Top permukaan = MDPL level, ketebalan 150mm ke bawah.
+  // Commit floor (slab) — outer polygon + optional holes. Top struktur 50 mm
+  // di bawah FFL; ketebalan mengikuti pengaturan level aktif.
   const commitFloorFromPolys = useCallback(
     (outer: Point[], holes: Point[][], replaceFloorId?: string) => {
       if (outer.length < 3) {
@@ -8248,7 +8256,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
           levelId: activeId,
           outer,
           holes: validHoles.length ? validHoles : undefined,
-          thicknessMm: FLOOR_THICKNESS_MM,
+          thicknessMm: floorThicknessMm,
           createdAt: Date.now(),
         };
         nextFloors = [...prev, floor];
@@ -8268,7 +8276,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       );
       setFloorDraft(null);
     },
-    [sketch.floors, levels, activeLvlId, pxPerMeter, pushHistory, onChange, ensureLevels],
+    [sketch.floors, levels, activeLvlId, floorThicknessMm, pxPerMeter, pushHistory, onChange, ensureLevels],
   );
 
   // Commit dari floorDraft (semua mode: rect/line/polyline/attach).
@@ -12685,7 +12693,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             size="sm"
             onClick={() => { cancelPendingCurve(); setFloorDraft(null); setTool("floor"); }}
             className={cn(tool === "floor" && "bg-gradient-primary shadow-primary")}
-            title="Alat Lantai — slab 150mm di bawah MDPL level aktif (Persegi / Garis / Polyline / Attach Garis)"
+            title="Alat Lantai — atur slab 130–400 mm per level; puncak struktur 50 mm di bawah FFL"
           >
             <BoxIcon className="mr-1.5 h-4 w-4" /> Lantai
           </Button>
@@ -14047,6 +14055,16 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
             }}
             draft={floorDraft}
             level={levels.find((l) => l.id === activeLvlId) ?? null}
+            thicknessMm={floorThicknessMm}
+            onThicknessStart={() => { if (floorsAtActiveLevel.length) pushHistory(); }}
+            onThicknessChange={(value) => {
+              const thicknessMm = normalizeFloorThicknessMm(value);
+              setFloorThicknessDrafts((current) => ({ ...current, [activeLvlId ?? ""]: thicknessMm }));
+              if (!activeLvlId || floorsAtActiveLevel.length === 0) return;
+              onChange({
+                floors: (sketch.floors ?? []).map((floor) => floor.levelId === activeLvlId ? { ...floor, thicknessMm } : floor),
+              });
+            }}
             onCommit={() => commitFloor()}
             onCancel={() => { setFloorDraft(null); setPolyDraft(null); setDrawing(null); }}
             editSub={floorEditSub}
@@ -14096,7 +14114,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
               setFloorVxDxMm("0"); setFloorVxDyMm("0");
               toast.success(`${selectedFloorEditVertices.length} titik lantai digeser ΔX ${dxMm}mm, ΔY ${dyMm}mm`);
             }}
-            floorsInLevel={(sketch.floors ?? []).filter((f) => f.levelId === activeLvlId)}
+            floorsInLevel={floorsAtActiveLevel}
             clipboardCount={floorClipboard.length}
             onCopyFloors={() => {
               const inLvl = (sketch.floors ?? []).filter((f) => f.levelId === activeLvlId);
@@ -14117,6 +14135,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
                 ...f,
                 id: genFloorId(),
                 levelId: activeId,
+                thicknessMm: floorThicknessMm,
                 createdAt: Date.now(),
                 outer: f.outer.map((p) => ({ x: p.x, y: p.y })),
                 holes: f.holes ? f.holes.map((h) => h.map((p) => ({ x: p.x, y: p.y }))) : undefined,
@@ -17484,13 +17503,16 @@ function LevelsPanel({
 }
 
 // ============================================================
-// Floor Tool — panel sidebar untuk pembuat lantai (slab 150mm)
+// Floor Tool — panel sidebar untuk pelat dengan ketebalan per level.
 // ============================================================
 function FloorToolPanel({
   mode,
   onMode,
   draft,
   level,
+  thicknessMm,
+  onThicknessStart,
+  onThicknessChange,
   onCommit,
   onCancel,
   editSub,
@@ -17514,6 +17536,9 @@ function FloorToolPanel({
   onMode: (m: FloorMode) => void;
   draft: { outer: Point[] | null; holes: Point[][]; replaceFloorId?: string } | null;
   level: Level | null;
+  thicknessMm: number;
+  onThicknessStart: () => void;
+  onThicknessChange: (value: number) => void;
   onCommit: () => void;
   onCancel: () => void;
   editSub: "move" | "add" | "delete" | "addVoid";
@@ -17543,11 +17568,33 @@ function FloorToolPanel({
     <div className="space-y-2 rounded-md border border-border/60 bg-background/40 p-2.5">
       <div className="flex items-center justify-between">
         <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">
-          Alat Lantai — slab {FLOOR_THICKNESS_MM} mm ↓
+          Alat Lantai
         </Label>
         <span className="text-[10px] text-muted-foreground">
           {level ? `${level.name} · MDPL ${level.mdpl.toFixed(2)} m` : "Tanpa level"}
         </span>
+      </div>
+      <div className="space-y-1.5 rounded-md border border-border/40 bg-surface/30 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Ketebalan slab</Label>
+          <output data-floor-thickness-value className="text-[11px] font-semibold text-foreground">{thicknessMm} mm</output>
+        </div>
+        <Slider
+          aria-label="Ketebalan slab"
+          min={FLOOR_THICKNESS_MIN_MM}
+          max={FLOOR_THICKNESS_MAX_MM}
+          step={1}
+          value={[thicknessMm]}
+          onPointerDown={onThicknessStart}
+          onValueChange={([value]) => onThicknessChange(value ?? FLOOR_THICKNESS_MM)}
+        />
+        <div className="flex justify-between text-[9px] text-muted-foreground">
+          <span>{FLOOR_THICKNESS_MIN_MM} mm</span>
+          <span>{FLOOR_THICKNESS_MAX_MM} mm</span>
+        </div>
+        <p className="text-[10px] leading-snug text-muted-foreground">
+          Berlaku untuk level ini. Puncak slab 50 mm di bawah FFL; finishing lantai ruang mengisi 50 mm di atasnya.
+        </p>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         {(

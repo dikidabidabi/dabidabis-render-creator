@@ -129,12 +129,24 @@ test("window wall: dari lantai sampai puncak dinding tanpa bata di atas", () => 
   assert.ok(model.prisms.some((p) => p.kind === "glass" && p.bottom === 0 && p.top === 3.5));
 });
 
-test("ruang menjadi lantai, lahan diabaikan", () => {
+test("ruang menjadi finishing 50 mm, lahan diabaikan", () => {
   const square = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }];
   const model = buildLevelDetail3d(base({ rooms: [{ name: "Kamar", points: square, color: "#ff0000" }, { name: "Lahan", points: square, color: "#000" }] }));
   const floors = model.prisms.filter((p) => p.kind === "floor");
   assert.equal(floors.length, 1);
+  assert.equal(floors[0]?.bottom, -0.05);
+  assert.equal(floors[0]?.top, 0);
+  assert.equal(floors[0]?.color, "#ff0000");
   assert.equal(model.bounds?.maxX, 4);
+});
+
+test("slab 300 mm berada dari −350 sampai −50 mm terhadap FFL", () => {
+  const square = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }];
+  const model = buildLevelDetail3d(base({ slabs: [{ outer: square, thicknessMm: 300 }] }));
+  const slabs = model.prisms.filter((p) => p.kind === "slab");
+  assert.equal(slabs.length, 1);
+  assert.equal(slabs[0]?.bottom, -0.35);
+  assert.equal(slabs[0]?.top, -0.05);
 });
 
 test("kolom struktur grid tampil setinggi level dan memotong dinding", async () => {

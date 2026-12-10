@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Alat Lantai: slider slab 130–400 mm per level (bawaan 150 mm), puncak struktur −50 mm dan finishing ruang 50 mm; sinkronkan model, potongan, balok dan pengujian.
+
 - [x] Bersihkan garis pertemuan dinding di atas pintu/jendela pada Detail 3D, Detail potongan, dan Potongan 3D; kusen/sudut nyata tetap utuh, ketiga tampilan diperiksa dengan akun uji.
 
 - [x] 3D Object: bentuk solid tanpa rangka, material bawaan/manual, kotak dan garis bidang tertutup.

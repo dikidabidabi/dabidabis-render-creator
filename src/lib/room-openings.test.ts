@@ -102,6 +102,6 @@ test("pelat atas 250 mm membatasi plafon dan jendela pada bidang sama", () => {
   const input = { ...base(3.5), wallHeight: 3, upperSlabThicknessMm: 250, windows: [window] };
   const board = detail3dCeilings(input).find(p => p.kind === "ceiling");
   assert.ok(board);
-  assert.equal(board.bottom, 3 - 0.25 - 0.065);
+  assert.equal(board.bottom, 3 - 0.05 - 0.25 - 0.065);
   assert.equal(buildLevelDetail3d(input).windows[0]?.head, board.bottom);
 });

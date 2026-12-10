@@ -18,6 +18,7 @@ import { solidColorForRoomName } from "@/lib/room-color";
 import { section3dStairs, type Section3dStairSurface } from "./detail3d-stairs";
 import { normalizeStairs, stairPlanGeometry } from "./stairs";
 import { cladingPrisms, normalizeClading, type Clading } from "./clading";
+import { FLOOR_FINISH_THICKNESS_M, FLOOR_THICKNESS_MM, floorSlabElevations, normalizeFloorThicknessMm } from "./floors";
 
 type P = { x: number; y: number };
 type Ring = P[];
@@ -97,9 +98,9 @@ export const DETAIL3D_WINDOW_SILL_M = WINDOW_STANDARD_SILL_M;
 export const DETAIL3D_WINDOW_HEAD_M = WINDOW_DOOR_HEAD_M;
 export const DETAIL3D_RAILING_HEIGHT_M = 1;
 export const DETAIL3D_PARAPET_HEIGHT_M = 1.2;
-export const DETAIL3D_ROOM_SLAB_M = 0.15;
-/** Jarak puncak dinding di bawah muka lantai finish level di atasnya (m). */
-export const DETAIL3D_UNDER_FLOOR_GAP_M = 0.05;
+export const DETAIL3D_ROOM_FINISH_M = FLOOR_FINISH_THICKNESS_M;
+/** Jarak puncak dinding dan struktur pelat di bawah muka lantai finish (m). */
+export const DETAIL3D_UNDER_FLOOR_GAP_M = FLOOR_FINISH_THICKNESS_M;
 const CAPPED_KINDS = new Set<Detail3dKind>(["wall", "concrete", "concept", "glass", "frame", "column"]);
 const DEFAULT_TOP_LEVEL_H = 4;
 const TYPICAL_FLOOR_H = 3;
@@ -269,7 +270,7 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
     const adjacent = input.rooms.filter(room => [-0.25, 0, 0.25].some(offset => pointInRing({ x: mid.x + nx * offset * ppm, y: mid.y + ny * offset * ppm }, room.points)));
-    const slabThickness = (input.upperSlabThicknessMm ?? 150) / 1000;
+    const slabThickness = (input.upperSlabThicknessMm ?? FLOOR_THICKNESS_MM) / 1000 + FLOOR_FINISH_THICKNESS_M;
     const heights = adjacent.map(room => ceilingBottom(room.ceilingHeightM === undefined && /lift|shaft|tangga/i.test(room.name) ? null : room.ceilingHeightM, wallHeight, slabThickness)).filter((height): height is number => height !== null);
     return heights.length ? Math.min(...heights) : adjacent.length ? null : ceilingBottom(undefined, wallHeight, slabThickness);
   };
@@ -405,13 +406,13 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   for (const room of input.rooms) {
     const name = room.name.trim().toLowerCase();
     if (name.startsWith("lahan") || name === "void" || room.points.length < 3) continue;
-    push("floor", difference([[room.points]], slabVoids), -DETAIL3D_ROOM_SLAB_M, 0.005, room.color);
+    push("floor", difference([[room.points]], slabVoids), -DETAIL3D_ROOM_FINISH_M, 0, room.color);
     roomCount++;
   }
   for (const slab of input.slabs ?? []) {
     if (slab.outer.length < 3) continue;
-    const t = Math.max(0.01, (Number(slab.thicknessMm) || 150) / 1000);
-    push("slab", [[slab.outer, ...(slab.holes ?? []).filter((h) => h.length >= 3)]], -t, 0);
+    const { bottom, top } = floorSlabElevations(slab.thicknessMm);
+    push("slab", [[slab.outer, ...(slab.holes ?? []).filter((h) => h.length >= 3)]], bottom, top);
   }
 
   // ---- Dinding berhenti 5 cm di bawah lantai atas agar lantai atas bersih ----
@@ -541,7 +542,10 @@ export function detail3dInputForSketch(sketch: Detail3dSketchLike, levelId: stri
   const currentIndex = elevations.findIndex(level => level.id === levelId);
   const currentLevel = elevations[currentIndex];
   const aboveLevelId = currentLevel && currentLevel.copies > 1 ? levelId : elevations[currentIndex + 1]?.id;
-  const upperSlabThicknessMm = Math.max(150, ...(sketch.floors ?? []).filter(floor => floor.levelId === aboveLevelId).map(floor => Number(floor.thicknessMm) || 150));
+  const upperSlabs = (sketch.floors ?? []).filter(floor => floor.levelId === aboveLevelId);
+  const upperSlabThicknessMm = upperSlabs.length
+    ? Math.max(...upperSlabs.map(floor => normalizeFloorThicknessMm(floor.thicknessMm)))
+    : FLOOR_THICKNESS_MM;
   return {
     pxPerMeter,
     levelId,

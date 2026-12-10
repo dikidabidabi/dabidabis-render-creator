@@ -1,5 +1,5 @@
-// Lantai (slab) — entitas terpisah dari layer/ruang. Top permukaan sejajar
-// MDPL level, di-extrude 150mm ke arah BAWAH (3D: -Y world setelah konversi).
+// Lantai (slab) — entitas terpisah dari layer/ruang. Top struktur 50 mm di
+// bawah MDPL level; finishing ruang mengisi 50 mm hingga muka lantai.
 //
 // Mode input UI:
 //   - rect     : drag persegi
@@ -22,6 +22,22 @@ export type Floor = {
 };
 
 export const FLOOR_THICKNESS_MM = 150;
+export const FLOOR_THICKNESS_MIN_MM = 130;
+export const FLOOR_THICKNESS_MAX_MM = 400;
+export const FLOOR_FINISH_THICKNESS_M = 0.05;
+
+/** Ketebalan struktur pelat dalam mm; data lama/tidak valid kembali ke 150 mm. */
+export function normalizeFloorThicknessMm(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return FLOOR_THICKNESS_MM;
+  return Math.min(FLOOR_THICKNESS_MAX_MM, Math.max(FLOOR_THICKNESS_MIN_MM, Math.round(numeric)));
+}
+
+/** Elevasi pelat relatif FFL level: finishing 50 mm berada tepat di atasnya. */
+export function floorSlabElevations(thicknessMm: unknown): { bottom: number; top: number } {
+  const top = -FLOOR_FINISH_THICKNESS_M;
+  return { bottom: top - normalizeFloorThicknessMm(thicknessMm) / 1000, top };
+}
 
 export function genFloorId(): string {
   return `FL${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

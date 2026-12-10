@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils";
 import { patchStoredSketch, SKETCH_STORAGE_KEY } from "@/lib/sketch-store";
 import { solidColorForRoomName } from "@/lib/room-color";
+import { FLOOR_FINISH_THICKNESS_M, normalizeFloorThicknessMm } from "@/lib/floors";
 import {
   buildExportGroup,
   disposeGroup,
@@ -392,7 +393,7 @@ function RoofMesh({
   );
 }
 
-// Floor slab — top permukaan di baseY, extrude 150mm ke bawah, mendukung holes.
+// Floor slab — top struktur 50 mm di bawah FFL, extrude ke bawah, mendukung holes.
 function FloorSlab({
   outer,
   holes,
@@ -927,13 +928,13 @@ function Scene({
       {(sketch.floors ?? []).flatMap((fl) => {
         const lvl = sketch.levels.find((l) => l.id === fl.levelId);
         if (!lvl) return [];
-        const thick = (fl.thicknessMm ?? 150) / 1000;
+        const thick = normalizeFloorThicknessMm(fl.thicknessMm) / 1000;
         const slabColor = colorMode === "bw" ? "#c8c8c8" : "#a8a29e";
         // Replikasi sesuai expansion typical level: tiap instance level
         // hanya 1 slab di lantai level (baseMdpl), bukan di puncak level.
         const instances = floors.filter((f) => f.sourceId === lvl.id);
         return instances.map((inst) => {
-          const topY = inst.baseMdpl - baseMdpl;
+          const topY = inst.baseMdpl - baseMdpl - FLOOR_FINISH_THICKNESS_M;
           return (
             <group
               key={`slabgrp_${fl.id}_${inst.typicalIndex}`}

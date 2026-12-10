@@ -9,6 +9,7 @@ import polygonClipping from "polygon-clipping";
 import { ceilingBottom, DEFAULT_CEILING_HEIGHT_M, type CeilingHeight } from "@/lib/room-ceiling";
 import { detail3dBottomAt, detail3dTopAt, type Detail3dKind, type Detail3dPrism } from "@/lib/level-detail-3d";
 import { axisPositions, gridLocalToWorld, type StructuralGrid } from "@/lib/structural-grid";
+import { floorSlabElevations } from "@/lib/floors";
 
 type P = { x: number; y: number };
 type Ring = P[];
@@ -170,7 +171,7 @@ export function section3dBeams(
     if (slab.outer.length < 3) continue;
     const outer = toM(slab.outer);
     const holes = (slab.holes ?? []).filter((h) => h.length >= 3).map(toM);
-    const t = Math.max(0.01, (Number(slab.thicknessMm) || 150) / 1000);
+    const slabRange = floorSlabElevations(slab.thicknessMm);
     const edgeBands = [outer, ...holes].flatMap((ring) => ring.map((p, i) => rectAlong(p, ring[(i + 1) % ring.length]!, SECTION3D_PERIMETER_BEAM_WIDTH_M)));
     const bands = [...edgeBands, ...axisBands].map((ring) => [ringToGeom(ring)]);
     if (!bands.length) continue;
@@ -180,7 +181,7 @@ export function section3dBeams(
     for (const polygon of beams ?? []) {
       const [ring, ...inner] = polygon.map(openRing);
       if (!ring || ring.length < 3) continue;
-      out.push({ kind: "slab", outer: ring, holes: inner.filter((h) => h.length >= 3), bottom: -t - SECTION3D_BEAM_HEIGHT_M, top: -t });
+      out.push({ kind: "slab", outer: ring, holes: inner.filter((h) => h.length >= 3), bottom: slabRange.bottom - SECTION3D_BEAM_HEIGHT_M, top: slabRange.bottom });
     }
   }
   return out;
@@ -213,7 +214,8 @@ export function section3dCeilings(
   const toM = (ring: P[]) => ring.map((p) => ({ x: p.x / ppm, y: p.y / ppm }));
   const above = slabsAbove.filter((slab) => slab.outer.length >= 3);
   if (!above.length) return [];
-  const thickAbove = Math.max(...above.map((slab) => Math.max(0.01, (Number(slab.thicknessMm) || 150) / 1000)));
+  // Jarak FFL atas ke bawah struktur = finishing 50 mm + ketebalan pelat.
+  const thickAbove = Math.max(...above.map((slab) => -floorSlabElevations(slab.thicknessMm).bottom));
   const slabGeoms = above.map((slab) => [ringToGeom(toM(slab.outer)), ...(slab.holes ?? []).filter((h) => h.length >= 3).map((h) => ringToGeom(toM(h)))]);
   const cover = safe(() => polygonClipping.union(slabGeoms[0] as any, ...(slabGeoms.slice(1) as any[])) as Geom);
   if (!cover || !cover.length) return [];
