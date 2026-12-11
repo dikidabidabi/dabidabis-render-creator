@@ -69,7 +69,7 @@ test("geometri garis Detail 3D tidak lagi memuat sambungan vertikal di atas pint
     const bx = position.getX(index + 1), by = position.getY(index + 1), bz = position.getZ(index + 1);
     if (Math.abs(ax - bx) > 1e-6 || Math.abs(az - bz) > 1e-6 || Math.abs(ax - 2) > 1e-5 || Math.abs(Math.abs(az) - 0.075) > 1e-5) continue;
     if (Math.max(ay, by) > 2.4 + 1e-5) above++;
-    if (Math.abs(Math.min(ay, by)) < 1e-5 && Math.abs(Math.max(ay, by) - 2.4) < 1e-5) retainedJamb = true;
+    if (Math.abs(Math.min(ay, by) + 0.05) < 1e-5 && Math.abs(Math.max(ay, by) - 2.4) < 1e-5) retainedJamb = true;
   }
   assert.equal(above, 0);
   assert.equal(retainedJamb, true);
