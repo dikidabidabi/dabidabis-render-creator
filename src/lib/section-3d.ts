@@ -181,7 +181,7 @@ export function section3dBeams(
     for (const polygon of beams ?? []) {
       const [ring, ...inner] = polygon.map(openRing);
       if (!ring || ring.length < 3) continue;
-      out.push({ kind: "slab", outer: ring, holes: inner.filter((h) => h.length >= 3), bottom: slabRange.bottom - SECTION3D_BEAM_HEIGHT_M, top: slabRange.bottom });
+      out.push({ kind: "slab", outer: ring, holes: inner.filter((h) => h.length >= 3), bottom: slabRange.top - SECTION3D_BEAM_HEIGHT_M, top: slabRange.top });
     }
   }
   return out;

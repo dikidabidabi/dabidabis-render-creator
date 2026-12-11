@@ -75,6 +75,8 @@ export type Detail3dInput = {
   /** Tapak lantai level di atasnya (px): dinding di bawahnya berhenti 5 cm di bawah muka lantai. */
   upperFootprint?: Ring[][];
   upperSlabThicknessMm?: number;
+  /** Pelat level di atasnya (px): dinding dan window wall berhenti di dasar pelat ini. */
+  upperSlabs?: Array<{ outer: P[]; holes?: P[][]; thicknessMm: number }>;
   /** Clading item 3D tersendiri pada level ini; z relatif muka lantai level. */
   clading?: Clading[];
 };
@@ -258,6 +260,30 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     if (ring.length >= 3) { bands[wallClassOf(material)].push(ring); wallCount++; }
   }
 
+  // ---- Batas puncak struktur di bawah level atas (relatif FFL) ----
+  // Di bawah pelat atas: dasar pelat; di bawah lantai atas tanpa pelat: dasar finishing.
+  const capRegions: Array<{ shape: MultiPolygon; top: number }> = [];
+  if (opts.capUnderUpper) {
+    const upper = (input.upperFootprint ?? []).filter((poly) => poly[0] && poly[0].length >= 3);
+    const slabsAbove = (input.upperSlabs ?? []).filter((slab) => slab.outer.length >= 3);
+    const slabCover: MultiPolygon[] = [];
+    for (const slab of [...slabsAbove].sort((a, b) => normalizeFloorThicknessMm(b.thicknessMm) - normalizeFloorThicknessMm(a.thicknessMm))) {
+      const shape = difference([[slab.outer, ...(slab.holes ?? []).filter((h) => h.length >= 3)]], unionPolygons(slabCover));
+      if (shape.length) capRegions.push({ shape, top: wallHeight + floorSlabElevations(slab.thicknessMm).bottom });
+      slabCover.push([[slab.outer, ...(slab.holes ?? [])]]);
+    }
+    const rest = upper.length ? difference(unionPolygons(upper), unionPolygons(capRegions.map((region) => region.shape))) : [];
+    if (rest.length) capRegions.push({ shape: rest, top: wallHeight - DETAIL3D_UNDER_FLOOR_GAP_M });
+  }
+  const capTopAt = (a: P, b: P) => {
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    let top = wallHeight;
+    for (const region of capRegions) {
+      if (region.shape.some(([outer, ...holes]) => !!outer && pointInRing(mid, outer) && !holes.some((hole) => pointInRing(mid, hole)))) top = Math.min(top, region.top);
+    }
+    return top;
+  };
+
   // ---- Bukaan ----
   const wallCandidates = windowWallCandidates(levelLines, edgeAttrs);
   const depthAt = (a: P, b: P) => {
@@ -276,12 +302,15 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   };
   const doorRange = (door: Detail3dInput["doors"][number]) => {
     const style = doorStyle(door.style);
-    const head = style === "window-wall" ? wallHeight : style === "floor-to-ceiling" ? ceilingAt(door.a, door.b) ?? wallHeight : doorHeight;
+    const head = style === "window-wall" ? capTopAt(door.a, door.b) : style === "floor-to-ceiling" ? ceilingAt(door.a, door.b) ?? wallHeight : doorHeight;
     return { head, leafHead: Math.min(doorHeight, head) };
   };
   const doorEntries = input.doors.map(door => ({ door, range: doorRange(door), cuts: union([rectAlong(door.a, door.b, depthAt(door.a, door.b) * 0.7)]) }));
   const doorCuts = unionPolygons(doorEntries.flatMap(entry => entry.cuts));
-  const windowRange = (window: Window) => windowVerticalRange(window.heightType, wallHeight, doorHeight, ceilingAt(window.a, window.b));
+  const windowRange = (window: Window) => {
+    const range = windowVerticalRange(window.heightType, wallHeight, doorHeight, ceilingAt(window.a, window.b));
+    return { sill: range.sill, head: Math.min(range.head, capTopAt(window.a, window.b)) };
+  };
   // Each opening has its own room-dependent head, including the wall above the ceiling.
   const windowCutsByType = input.windows.map((window) => {
     const range = windowRange(window);
@@ -309,20 +338,29 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     push("column", columnShape, 0, wallHeight);
   }
 
+  // Dasar dinding berdiri di permukaan atas pelat (di bawah finishing lantai ruang).
+  const wallBase = -DETAIL3D_ROOM_FINISH_M;
+  const wallFootprints: MultiPolygon[] = [];
+  const pushWall = (kind: Detail3dKind, shape: MultiPolygon, top: number) => {
+    if (!shape.length || !(top - wallBase > 1e-4)) return;
+    push(kind, shape, wallBase, top);
+    wallFootprints.push(shape);
+  };
   for (const cls of ["wall", "concrete", "concept", "glass"] as const) {
     const shape = shapes[cls];
     if (!shape.length) continue;
-    push(cls, difference(shape, openingCuts), 0, wallHeight);
+    pushWall(cls, difference(shape, openingCuts), wallHeight);
     for (const entry of doorEntries) push(cls, intersection(shape, entry.cuts), entry.range.head, wallHeight);
     for (const { range, cuts } of windowCutsByType) {
       if (!cuts.length) continue;
       const underWindow = intersection(shape, cuts);
-      push(cls, underWindow, 0, range.sill);
+      if (range.sill > 1e-4) pushWall(cls, underWindow, range.sill);
       push(cls, underWindow, range.head, wallHeight);
     }
   }
+  pushWall("parapet", difference(shapes.parapet, doorCuts), DETAIL3D_PARAPET_HEIGHT_M);
   push("railing", difference(shapes.railing, doorCuts), 0, DETAIL3D_RAILING_HEIGHT_M);
-  push("parapet", difference(shapes.parapet, doorCuts), 0, DETAIL3D_PARAPET_HEIGHT_M);
+  const wallFootprint = unionPolygons(wallFootprints);
 
   // ---- Pintu: kusen + daun (mengikuti notasi denah) ----
   const jamb = 0.05 * ppm;
@@ -406,7 +444,7 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   for (const room of input.rooms) {
     const name = room.name.trim().toLowerCase();
     if (name.startsWith("lahan") || name === "void" || room.points.length < 3) continue;
-    push("floor", difference([[room.points]], slabVoids), -DETAIL3D_ROOM_FINISH_M, 0, room.color);
+    push("floor", difference([[room.points]], unionPolygons([...slabVoids, ...wallFootprint])), -DETAIL3D_ROOM_FINISH_M, 0, room.color);
     roomCount++;
   }
   for (const slab of input.slabs ?? []) {
@@ -415,23 +453,26 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     push("slab", [[slab.outer, ...(slab.holes ?? []).filter((h) => h.length >= 3)]], bottom, top);
   }
 
-  // ---- Dinding berhenti 5 cm di bawah lantai atas agar lantai atas bersih ----
-  const upper = (opts.capUnderUpper ? input.upperFootprint ?? [] : []).filter((poly) => poly[0] && poly[0].length >= 3);
-  if (upper.length) {
-    const fp = unionPolygons(upper);
-    const capTop = wallHeight - DETAIL3D_UNDER_FLOOR_GAP_M;
+  // ---- Puncak dinding berhenti di dasar pelat atas (atau di bawah finishing atas) ----
+  if (capRegions.length) {
+    const ordered = [...capRegions].sort((a, b) => a.top - b.top);
     const capped: Detail3dPrism[] = [];
     for (const prism of prims) {
-      if (!CAPPED_KINDS.has(prism.kind) || prism.top < wallHeight - 1e-3 || !(capTop > prism.bottom + 1e-4)) { capped.push(prism); continue; }
-      const shape: MultiPolygon = [[prism.outer, ...prism.holes]];
-      const inside = intersection(shape, fp);
-      if (!inside.length) { capped.push(prism); continue; }
-      const outside = difference(shape, fp);
+      if (!CAPPED_KINDS.has(prism.kind) || prism.top < ordered[0]!.top + 1e-4) { capped.push(prism); continue; }
+      let remaining: MultiPolygon = [[prism.outer, ...prism.holes]];
       const add = (parts: MultiPolygon, top: number) => {
+        if (!(top - prism.bottom > 1e-4)) return;
         for (const [outer, ...holes] of parts) if (outer && validRing(outer)) capped.push({ ...prism, outer, holes: holes.filter(validRing), top });
       };
-      add(outside, prism.top);
-      add(inside, capTop);
+      for (const region of ordered) {
+        if (!remaining.length) break;
+        if (region.top >= prism.top - 1e-4) continue;
+        const inside = intersection(remaining, region.shape);
+        if (!inside.length) continue;
+        add(inside, region.top);
+        remaining = difference(remaining, region.shape);
+      }
+      add(remaining, prism.top);
     }
     prims.length = 0;
     prims.push(...capped);
@@ -564,6 +605,7 @@ export function detail3dInputForSketch(sketch: Detail3dSketchLike, levelId: stri
     wallHeight: levelWallHeight(levels, levelId),
     upperFootprint: upperFootprintFor(sketch, levelId, elevations),
     upperSlabThicknessMm,
+    upperSlabs: upperSlabs.filter(floor => floor.outer.length >= 3).map(floor => ({ outer: floor.outer, ...(floor.holes ? { holes: floor.holes } : {}), thicknessMm: floor.thicknessMm })),
     clading: normalizeClading(sketch.clading).filter((item) => item.levelId === levelId),
   };
 }

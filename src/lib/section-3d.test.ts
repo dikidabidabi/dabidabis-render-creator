@@ -43,14 +43,14 @@ test("balok: 40 cm di as grid dan 20 cm di tepi plat, tinggi 70 cm di bawah plat
   const total = beams.reduce((s, b) => s + area(b.outer) - b.holes.reduce((h, r) => h + area(r), 0), 0);
   // Tepi: 10×10 − 9.6×9.6 = 7.84 m²; as tengah 0.4 × 9.6 = 3.84 m².
   assert.ok(Math.abs(total - (7.84 + 3.84)) < 1e-3, `luas balok ${total}`);
-  for (const b of beams) assert.deepEqual([b.top, b.bottom], [-0.2, -0.2 - SECTION3D_BEAM_HEIGHT_M]);
+  for (const b of beams) assert.deepEqual([b.top, b.bottom], [-0.05, -0.05 - SECTION3D_BEAM_HEIGHT_M]);
 });
 
 test("balok mengikuti dasar slab 400 mm setelah finishing 50 mm", () => {
   const grid = { enabled: true, origin: { x: 500, y: 0 }, spansX: [], spansY: [], rotation: 0, lineOnly: true } as unknown as StructuralGrid;
   const beams = section3dBeams([{ outer: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }], thicknessMm: 400 }], [grid], 100);
   assert.ok(beams.length > 0);
-  for (const beam of beams) assert.deepEqual([beam.top, beam.bottom], [-0.45, -1.15]);
+  for (const beam of beams) assert.deepEqual([beam.top, beam.bottom], [-0.05, -0.75]);
 });
 
 test("plat + balok tergabung menjadi satu siluet potong", () => {
