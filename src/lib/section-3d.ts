@@ -148,7 +148,7 @@ function rectAlong(a: P, b: P, half: number): Ring {
 /**
  * Balok di bawah plat lantai (meter, relatif muka lantai): balok 40 cm di setiap
  * as grid yang melintasi plat dan balok tepi 20 cm di dalam keliling plat,
- * tinggi 70 cm di bawah tebal plat — sama dengan Potongan Prinsip.
+ * tinggi 70 cm dihitung dari permukaan atas pelat — sama dengan Potongan Prinsip.
  */
 export function section3dBeams(
   slabs: Array<{ outer: P[]; holes?: P[][]; thicknessMm: number }>,

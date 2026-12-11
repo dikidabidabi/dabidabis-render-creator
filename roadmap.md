@@ -55,3 +55,5 @@
 - [x] Clading: marquee titik, copy/instance/paste antar level, geser XYZ, potongan di denah detail.
 - [x] Ceklis Aksonometri Full per level (bawaan nonaktif) dan satu slide semua lantai dengan sudut Detail 3D; simpan, uji aturan, dan periksa alur Sketsa → Presentasi.
 - [x] Aksonometri Sirkulasi: setelah Aksonometri Full, lantai fisik terurai tanpa overlap, sirkulasi merah/context putih 50% dan potong 2 m, bidang penghubung sudut lift/tangga 50%; 15 tes dan layar komputer/ponsel dengan akun uji.
+
+- [ ] Sambungan balok dari atas pelat; dasar dinding di atas pelat, puncak dinding/window wall di bawah pelat atas; hatch beton dan finishing terpisah; uji geometri dan layar.

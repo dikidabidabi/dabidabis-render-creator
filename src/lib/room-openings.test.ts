@@ -83,8 +83,8 @@ for (const style of ["standard", "glass", "window-wall", "floor-to-ceiling"] as 
     assert.equal(model.prisms.some(p => p.kind === "door"), style === "standard");
     const above = model.prisms.filter(p => p.kind === "wall" && p.bottom > 0);
     if (style === "window-wall") {
-      assert.equal(above.length, 0);
-      assert.ok(model.prisms.some(p => p.kind === "glass" && p.bottom === 2.4 && p.top === 4));
+      assert.ok(above.every(p => p.bottom === 3.95 && p.top === 4));
+      assert.ok(model.prisms.some(p => p.kind === "glass" && p.bottom === 2.4 && p.top === 3.95));
     } else if (style === "floor-to-ceiling") {
       assert.equal(above[0]?.bottom, 3.1);
       assert.ok(model.prisms.some(p => p.kind === "glass" && p.bottom === 2.4 && p.top === 3.1));

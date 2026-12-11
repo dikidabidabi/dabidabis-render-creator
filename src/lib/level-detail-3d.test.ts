@@ -18,7 +18,7 @@ test("parapet tebal 15 cm dari lantai sampai 1,2 m, tidak setinggi dinding biasa
   assert.equal(parapets.length, 1);
   const parapet = parapets[0];
   assert.ok(parapet);
-  assert.equal(parapet.bottom, 0);
+  assert.equal(parapet.bottom, -0.05);
   assert.equal(parapet.top, 1.2);
   assert.ok(Math.abs(depthOf(parapet.outer) - 0.15) < 1e-6);
   assert.equal(model.prisms.filter((p) => p.kind === "wall" || p.kind === "glass").length, 0);
@@ -33,7 +33,7 @@ test("bidang potong parapet mempertahankan tebal 15 cm dan tinggi 1,2 m", async 
   const faces = sectionCutFaces(clipPrismsToSection(model.prisms, frame), frame);
   const face = faces.find((f) => f.kind === "parapet");
   assert.ok(face);
-  assert.equal(face.bottom, 0);
+  assert.equal(face.bottom, -0.05);
   assert.equal(face.top, 1.2);
   assert.ok(Math.abs(face.s1 - face.s0 - 0.15) < 1e-6);
 });
@@ -92,7 +92,7 @@ test("pintu membuka dinding sampai 2,4 m dan menyisakan ambang di atasnya", () =
   const door = { a: { x: 200, y: 0 }, b: { x: 290, y: 0 }, nx: 0, ny: 1, leaves: 1 as const, widthCm: 90 };
   const model = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, doors: [door] }));
   const walls = model.prisms.filter((p) => p.kind === "wall");
-  assert.equal(walls.filter((p) => p.bottom === 0 && p.top === 3.5).length, 2); // dinding terbelah
+  assert.equal(walls.filter((p) => p.bottom === -0.05 && p.top === 3.5).length, 2); // dinding terbelah
   assert.equal(walls.filter((p) => p.bottom === 2.4 && p.top === 3.5).length, 1);
   assert.equal(model.prisms.filter((p) => p.kind === "door").length, 1);
 });
@@ -107,7 +107,7 @@ const windowModel = (heightType?: "full" | "standard" | "wall") => buildLevelDet
 test("jendela standar (bawaan): ambang 0,8 m, puncak 2,4 m, bata di bawah dan di atas", () => {
   const model = windowModel();
   const walls = model.prisms.filter((p) => p.kind === "wall");
-  assert.ok(walls.some((p) => p.bottom === 0 && p.top === 0.8));
+  assert.ok(walls.some((p) => p.bottom === -0.05 && p.top === 0.8));
   assert.ok(walls.some((p) => p.bottom === 2.4 && p.top === 3.5));
   assert.ok(model.prisms.some((p) => p.kind === "glass" && p.bottom === 0.8 && p.top === 2.4));
   assert.equal(model.windows[0]?.type, "standard");
@@ -125,7 +125,7 @@ test("window wall: dari lantai sampai puncak dinding tanpa bata di atas", () => 
   const model = windowModel("wall");
   const walls = model.prisms.filter((p) => p.kind === "wall");
   assert.ok(!walls.some((p) => p.bottom > 0));
-  assert.equal(walls.filter((p) => p.bottom === 0 && p.top === 3.5).length, 2); // hanya dinding di kiri-kanan jendela
+  assert.equal(walls.filter((p) => p.bottom === -0.05 && p.top === 3.5).length, 2); // hanya dinding di kiri-kanan jendela
   assert.ok(model.prisms.some((p) => p.kind === "glass" && p.bottom === 0 && p.top === 3.5));
 });
 
@@ -206,8 +206,37 @@ test("dinding di bawah lantai atas berhenti 5 cm di bawah muka lantai, di luar t
   const line = wall(0, 0, 1000, 0);
   const upperFootprint = [[[{ x: 0, y: -100 }, { x: 500, y: -100 }, { x: 500, y: 100 }, { x: 0, y: 100 }]]];
   const model = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, upperFootprint }), { capUnderUpper: true });
-  const plain = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, upperFootprint }));
+  const plain = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, upperFootprint }), { capUnderUpper: false });
   assert.ok(plain.prisms.filter((p) => p.kind === "wall").every((p) => p.top === 3.5));
   const tops = model.prisms.filter((p) => p.kind === "wall").map((p) => Math.round(p.top * 1000) / 1000).sort();
   assert.deepEqual([...new Set(tops)], [3.45, 3.5]);
+});
+
+const upperSlab = (thicknessMm: number) => ({ outer: [{ x: -100, y: -100 }, { x: 600, y: -100 }, { x: 600, y: 100 }, { x: -100, y: 100 }], thicknessMm });
+for (const material of ["solid", "concrete200", "concept", "curtain"] as const) {
+  test(`puncak ${material} dibatasi dasar slab atas 400 mm dan dasar di atas slab sendiri`, () => {
+    const line = wall(0, 0, 500, 0);
+    const model = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: material }, upperSlabs: [upperSlab(400)] }));
+    assert.ok(model.prisms.length > 0);
+    assert.ok(model.prisms.every(p => p.bottom === -0.05 && Math.abs(p.top - 3.05) < 1e-6));
+  });
+}
+test("window wall dan pintu window wall berhenti di bawah dasar slab atas", () => {
+  const line = wall(0, 0, 500, 0);
+  const input = base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, upperSlabs: [upperSlab(400)],
+    windows: [{ id: "w", a: { x: 200, y: 0 }, b: { x: 400, y: 0 }, nx: 0, ny: 1, widthCm: 200, leaves: 2, heightType: "wall" }],
+    doors: [{ a: { x: 50, y: 0 }, b: { x: 150, y: 0 }, nx: 0, ny: 1, leaves: 1, type: "swing", style: "window-wall", widthCm: 100 }],
+  });
+  const model = buildLevelDetail3d(input);
+  assert.equal(model.windows[0]?.head, 3.05);
+  const glazing = model.prisms.filter(p => p.kind === "glass" || p.kind === "frame");
+  assert.ok(glazing.length > 0);
+  assert.ok(glazing.every(p => p.top <= 3.05 + 1e-6));
+});
+test("finishing ruang tidak menumpuk dengan dasar dinding di slab", () => {
+  const line = wall(0, 0, 500, 0);
+  const model = buildLevelDetail3d(base({ lines: [line], edgeAttrs: { [edgeMaterialKey(L, line.a, line.b)]: "solid" }, rooms: [{ name: "Kantor", color: "#fff", points: [{ x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 400 }, { x: 0, y: 400 }] }] }));
+  const finish = model.prisms.find(p => p.kind === "floor");
+  assert.ok(finish);
+  assert.equal(Math.min(...finish.outer.map(p => p.y)), 0.075);
 });

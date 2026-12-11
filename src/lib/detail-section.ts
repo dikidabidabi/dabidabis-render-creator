@@ -182,7 +182,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
 /** Canonical cut material: adjoining parts of one material share a single silhouette. */
 export function detailSectionMaterial(kind: Detail3dKind): Detail3dKind {
   if (["wall", "concept", "parapet"].includes(kind)) return "wall";
-  if (["concrete", "column", "slab", "floor", "stair"].includes(kind)) return "concrete";
+  if (["concrete", "column", "slab", "stair"].includes(kind)) return "concrete";
   return kind;
 }
 
@@ -195,9 +195,10 @@ export function detailSectionGroups(faces: Section3dCutFace[]) {
   }));
 }
 
-export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | null {
+export function detailSectionHatch(kind: Detail3dKind): "wall" | "concrete" | "finish" | null {
   const material = detailSectionMaterial(kind);
   if (material === "wall") return "wall";
   if (material === "concrete") return "concrete";
+  if (material === "floor") return "finish";
   return null;
 }

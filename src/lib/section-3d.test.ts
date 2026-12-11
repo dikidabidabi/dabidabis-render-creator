@@ -37,7 +37,7 @@ test("sisi terbelah tercatat sebagai bidang potong selebar ketebalan dinding", (
   assert.deepEqual([faces[0]!.bottom, faces[0]!.top], [0, 3]);
 });
 
-test("balok: 40 cm di as grid dan 20 cm di tepi plat, tinggi 70 cm di bawah plat 150 mm", () => {
+test("balok: 40 cm di as grid dan 20 cm di tepi plat, tinggi 70 cm dari permukaan atas pelat 150 mm", () => {
   const grid = { enabled: true, origin: { x: 500, y: 0 }, spansX: [], spansY: [], rotation: 0, lineOnly: true } as unknown as StructuralGrid;
   const beams = section3dBeams([{ outer: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }], thicknessMm: 150 }], [grid], 100);
   const total = beams.reduce((s, b) => s + area(b.outer) - b.holes.reduce((h, r) => h + area(r), 0), 0);
@@ -46,7 +46,7 @@ test("balok: 40 cm di as grid dan 20 cm di tepi plat, tinggi 70 cm di bawah plat
   for (const b of beams) assert.deepEqual([b.top, b.bottom], [-0.05, -0.05 - SECTION3D_BEAM_HEIGHT_M]);
 });
 
-test("balok mengikuti dasar slab 400 mm setelah finishing 50 mm", () => {
+test("balok mengikuti permukaan atas slab 400 mm setelah finishing 50 mm", () => {
   const grid = { enabled: true, origin: { x: 500, y: 0 }, spansX: [], spansY: [], rotation: 0, lineOnly: true } as unknown as StructuralGrid;
   const beams = section3dBeams([{ outer: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }], thicknessMm: 400 }], [grid], 100);
   assert.ok(beams.length > 0);

@@ -263,21 +263,24 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   // ---- Batas puncak struktur di bawah level atas (relatif FFL) ----
   // Di bawah pelat atas: dasar pelat; di bawah lantai atas tanpa pelat: dasar finishing.
   const capRegions: Array<{ shape: MultiPolygon; top: number }> = [];
-  if (opts.capUnderUpper) {
+  if (opts.capUnderUpper !== false) {
     const upper = (input.upperFootprint ?? []).filter((poly) => poly[0] && poly[0].length >= 3);
     const slabsAbove = (input.upperSlabs ?? []).filter((slab) => slab.outer.length >= 3);
-    const slabCover: MultiPolygon[] = [];
+    const slabCover: Ring[][] = [];
     for (const slab of [...slabsAbove].sort((a, b) => normalizeFloorThicknessMm(b.thicknessMm) - normalizeFloorThicknessMm(a.thicknessMm))) {
       const shape = difference([[slab.outer, ...(slab.holes ?? []).filter((h) => h.length >= 3)]], unionPolygons(slabCover));
       if (shape.length) capRegions.push({ shape, top: wallHeight + floorSlabElevations(slab.thicknessMm).bottom });
-      slabCover.push([[slab.outer, ...(slab.holes ?? [])]]);
+      slabCover.push([slab.outer, ...(slab.holes ?? [])]);
     }
-    const rest = upper.length ? difference(unionPolygons(upper), unionPolygons(capRegions.map((region) => region.shape))) : [];
+    const rest = upper.length ? difference(unionPolygons(upper), unionPolygons(capRegions.flatMap((region) => region.shape))) : [];
     if (rest.length) capRegions.push({ shape: rest, top: wallHeight - DETAIL3D_UNDER_FLOOR_GAP_M });
   }
+  const slabCapTop = opts.capUnderUpper !== false && input.upperSlabs?.length
+    ? wallHeight + floorSlabElevations(Math.max(...input.upperSlabs.map(slab => normalizeFloorThicknessMm(slab.thicknessMm)))).bottom
+    : wallHeight;
   const capTopAt = (a: P, b: P) => {
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    let top = wallHeight;
+    let top = slabCapTop;
     for (const region of capRegions) {
       if (region.shape.some(([outer, ...holes]) => !!outer && pointInRing(mid, outer) && !holes.some((hole) => pointInRing(mid, hole)))) top = Math.min(top, region.top);
     }
@@ -340,11 +343,11 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
 
   // Dasar dinding berdiri di permukaan atas pelat (di bawah finishing lantai ruang).
   const wallBase = -DETAIL3D_ROOM_FINISH_M;
-  const wallFootprints: MultiPolygon[] = [];
+  const wallFootprints: Ring[][] = [];
   const pushWall = (kind: Detail3dKind, shape: MultiPolygon, top: number) => {
     if (!shape.length || !(top - wallBase > 1e-4)) return;
     push(kind, shape, wallBase, top);
-    wallFootprints.push(shape);
+    wallFootprints.push(...shape);
   };
   for (const cls of ["wall", "concrete", "concept", "glass"] as const) {
     const shape = shapes[cls];
@@ -457,8 +460,10 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   if (capRegions.length) {
     const ordered = [...capRegions].sort((a, b) => a.top - b.top);
     const capped: Detail3dPrism[] = [];
-    for (const prism of prims) {
-      if (!CAPPED_KINDS.has(prism.kind) || prism.top < ordered[0]!.top + 1e-4) { capped.push(prism); continue; }
+    for (const source of prims) {
+      const prism = CAPPED_KINDS.has(source.kind) ? { ...source, top: Math.min(source.top, slabCapTop) } : source;
+      if (!(prism.top - prism.bottom > 1e-4)) continue;
+      if (!CAPPED_KINDS.has(prism.kind) || prism.top < (ordered[0]?.top ?? wallHeight) + 1e-4) { capped.push(prism); continue; }
       let remaining: MultiPolygon = [[prism.outer, ...prism.holes]];
       const add = (parts: MultiPolygon, top: number) => {
         if (!(top - prism.bottom > 1e-4)) return;

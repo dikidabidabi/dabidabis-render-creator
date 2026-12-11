@@ -54,7 +54,7 @@ test("detail potongan memakai puncak slab −50 mm dan ketebalan level 400 mm", 
   const result = buildDetailSection({ ...sketch, floors: sketch.floors?.map(floor => ({ ...floor, thicknessMm: 400 })) }, cut, 100);
   assert.ok(result);
   assert.ok(result.beyond.some(part => part.kind === "slab" && part.bottom === -0.45 && part.top === -0.05));
-  assert.ok(result.beyond.some(part => part.kind === "slab" && part.bottom === -1.15 && part.top === -0.45));
+  assert.ok(result.beyond.some(part => part.kind === "slab" && part.bottom === -0.75 && part.top === -0.05));
 });
 test("hatch dinding berbeda dari beton, clading tidak memakai hatch beton", () => {
   assert.equal(detailSectionHatch("wall"), "wall");
@@ -150,4 +150,14 @@ test("dinding beton, pelat dan balok yang bertemu menjadi satu bidang tanpa gari
     return next && point.h === 3 && next.h === 3 && ((point.s === 0 && next.s === 1) || (point.s === 1 && next.s === 0));
   }));
   assert.equal(hasWallSlabBoundary, false);
+});
+
+test("pelat dan balok hatch beton sedangkan finishing hatch finish lantai", () => {
+  assert.equal(detailSectionHatch("slab"), "concrete");
+  assert.equal(detailSectionHatch("floor"), "finish");
+  const groups = detailSectionGroups([
+    { kind: "slab", s0: 0, s1: 2, bottom: -0.2, top: -0.05 },
+    { kind: "floor", s0: 0, s1: 2, bottom: -0.05, top: 0 },
+  ]);
+  assert.deepEqual(groups.map(group => group.kind), ["concrete", "floor"]);
 });
