@@ -66,6 +66,8 @@ export type Detail3dInput = {
   rooms: Array<{ id?: string; name: string; points: P[]; color: string; areaM2?: number; ceilingHeightM?: CeilingHeight }>;
   /** Tapak kolom struktur (px) pada level ini, lihat detail3dColumnRings. */
   columns?: Ring[];
+  /** Tapak kolom struktur (px) pada level di atas; menjadi bidang tumpu jika tidak ada slab. */
+  upperColumns?: Ring[];
   slabs?: Array<{ outer: P[]; holes?: P[][]; thicknessMm: number }>;
   doors: Array<Pick<Door, "a" | "b" | "nx" | "ny" | "leaves" | "type" | "style" | "slideDirection" | "foldingSideMode" | "foldingSide" | "foldingLeafCount" | "widthCm"> & { id?: string }>;
   windows: Window[];
@@ -103,9 +105,21 @@ export const DETAIL3D_PARAPET_HEIGHT_M = 1.2;
 export const DETAIL3D_ROOM_FINISH_M = FLOOR_FINISH_THICKNESS_M;
 /** Jarak puncak dinding dan struktur pelat di bawah muka lantai finish (m). */
 export const DETAIL3D_UNDER_FLOOR_GAP_M = FLOOR_FINISH_THICKNESS_M;
-const CAPPED_KINDS = new Set<Detail3dKind>(["wall", "concrete", "concept", "glass", "frame", "column"]);
+const CAPPED_KINDS = new Set<Detail3dKind>(["wall", "concrete", "concept", "glass", "frame"]);
 const DEFAULT_TOP_LEVEL_H = 4;
 const TYPICAL_FLOOR_H = 3;
+
+/** Puncak kolom pada titik denah: muka atas slab/kolom atas, atau FFL bila tidak ada tumpuan. */
+export function detail3dColumnTopAt(
+  input: Pick<Detail3dInput, "upperColumns" | "upperSlabs" | "wallHeight">,
+  point: P,
+): number {
+  const supportedBySlab = (input.upperSlabs ?? []).some((slab) =>
+    slab.outer.length >= 3 && pointInRing(point, slab.outer) && !(slab.holes ?? []).some((hole) => hole.length >= 3 && pointInRing(point, hole)),
+  );
+  const supportedByColumn = (input.upperColumns ?? []).some((ring) => ring.length >= 3 && pointInRing(point, ring));
+  return Math.max(0.1, Number(input.wallHeight) || DEFAULT_TOP_LEVEL_H) - (supportedBySlab || supportedByColumn ? DETAIL3D_ROOM_FINISH_M : 0);
+}
 
 /**
  * Tinggi level (m) sama dengan Model 3D: selisih MDPL ke level di atasnya
@@ -330,11 +344,28 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   shapes.glass = difference(union(bands.glass), unionPolygons([...solid, ...shapes.parapet]));
   shapes.railing = difference(union(bands.railing), unionPolygons([...solid, ...shapes.glass]));
 
-  // ---- Kolom struktur: setinggi level, memotong pita dinding ----
+  // ---- Kolom struktur: dari permukaan atas slab level ini ke tumpuan level atas ----
   const columnShape = union((input.columns ?? []).filter((ring) => ring.length >= 3));
   if (columnShape.length) {
     for (const cls of ["wall", "concrete", "concept", "glass", "railing", "parapet"] as const) shapes[cls] = difference(shapes[cls], columnShape);
-    push("column", columnShape, 0, wallHeight);
+    const columnSupportPolygons: Ring[][] = [];
+    if (opts.capUnderUpper !== false) {
+      for (const slab of input.upperSlabs ?? []) {
+        if (slab.outer.length >= 3) columnSupportPolygons.push([slab.outer, ...(slab.holes ?? []).filter(validRing)]);
+      }
+      for (const ring of input.upperColumns ?? []) {
+        if (validRing(ring)) columnSupportPolygons.push([ring]);
+      }
+    }
+    const columnSupportShape = unionPolygons(columnSupportPolygons);
+    const columnBase = -DETAIL3D_ROOM_FINISH_M;
+    if (columnSupportShape.length) {
+      push("column", intersection(columnShape, columnSupportShape), columnBase, wallHeight - DETAIL3D_ROOM_FINISH_M);
+      push("column", difference(columnShape, columnSupportShape), columnBase, wallHeight);
+    } else {
+      // Tanpa kolom maupun slab di atas, puncak kolom mencapai FFL level berikutnya.
+      push("column", columnShape, columnBase, wallHeight);
+    }
   }
 
   // Dasar dinding berdiri di permukaan atas pelat (di bawah finishing lantai ruang).
@@ -584,6 +615,7 @@ export function detail3dInputForSketch(sketch: Detail3dSketchLike, levelId: stri
   const currentIndex = elevations.findIndex(level => level.id === levelId);
   const currentLevel = elevations[currentIndex];
   const aboveLevelId = currentLevel && currentLevel.copies > 1 ? levelId : elevations[currentIndex + 1]?.id;
+  const structuralGrids = collectGrids(sketch.structuralGrid, sketch.structuralGridExtras);
   const upperSlabs = (sketch.floors ?? []).filter(floor => floor.levelId === aboveLevelId);
   const upperSlabThicknessMm = upperSlabs.length
     ? Math.max(...upperSlabs.map(floor => normalizeFloorThicknessMm(floor.thicknessMm)))
@@ -598,7 +630,8 @@ export function detail3dInputForSketch(sketch: Detail3dSketchLike, levelId: stri
       .filter((ly) => ly.levelId === levelId && !ly.hidden)
       .map((ly) => ({ ...(ly.id ? { id: ly.id } : {}), name: ly.name, points: ly.points, color: detail3dRoomColor(ly), ...(Number.isFinite(ly.areaM2) ? { areaM2: ly.areaM2 } : {}), ...(ly.ceilingHeightM !== undefined ? { ceilingHeightM: ly.ceilingHeightM } : {}) })),
     slabs: (sketch.floors ?? []).filter((f) => f.levelId === levelId).map((f) => ({ outer: f.outer, ...(f.holes ? { holes: f.holes } : {}), thicknessMm: f.thicknessMm })),
-    columns: detail3dColumnRings(collectGrids(sketch.structuralGrid, sketch.structuralGridExtras), levelId, levels, pxPerMeter),
+    columns: detail3dColumnRings(structuralGrids, levelId, levels, pxPerMeter),
+    upperColumns: aboveLevelId ? detail3dColumnRings(structuralGrids, aboveLevelId, levels, pxPerMeter) : [],
     // Tanpa id acak dari normalisasi agar model tidak dibangun ulang tiap muat ulang.
     doors: doors.filter((d) => d.levelId === levelId),
     // Id jendela tersimpan dipertahankan (untuk edit tipe di Detail 3D); id acak hasil normalisasi dikosongkan.

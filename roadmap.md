@@ -57,3 +57,4 @@
 - [x] Aksonometri Sirkulasi: setelah Aksonometri Full, lantai fisik terurai tanpa overlap, sirkulasi merah/context putih 50% dan potong 2 m, bidang penghubung sudut lift/tangga 50%; 15 tes dan layar komputer/ponsel dengan akun uji.
 
 - [x] Sambungan balok dari atas pelat; dasar dinding di atas pelat, puncak dinding/window wall di bawah pelat atas; hatch beton dan finishing terpisah; 93 tes lulus, slide Detail potongan pada akun uji tampil tanpa kesalahan.
+- [x] Kolom struktur dimulai dari permukaan atas slab dan mencapai tumpuan slab/kolom di atasnya, atau FFL tanpa keduanya; Model 3D, Detail 3D, dan potongan tersinkron; 448 tes lulus.

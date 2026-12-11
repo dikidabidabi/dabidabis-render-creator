@@ -62,6 +62,7 @@ import {
   levelInRange,
   collectGrids,
   isCircularColumn,
+  gridLocalToWorld,
 } from "@/lib/structural-grid";
 
 export const Route = createFileRoute("/model3d")({
@@ -137,7 +138,7 @@ import { buildRoofMeshPositions, type Roof } from "@/lib/roofs";
 import { LevelDetail3dBox } from "@/components/level-detail-3d";
 import { detail3dCeilings } from "@/lib/detail3d-ceiling";
 import { clipPrismsToSection, section3dFrame, sectionCoords } from "@/lib/section-3d";
-import { buildFullDetail3d, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
+import { buildFullDetail3d, detail3dColumnTopAt, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
 import type { EdgeMaterial } from "@/lib/edge-segments";
 import { mergeClading, type Clading } from "@/lib/clading";
 import { syncCladingInstances } from "@/lib/clading-ops";
@@ -637,6 +638,10 @@ function StructuralColumns({
       key: string; x: number; z: number; y: number; h: number; size: number; rotY: number; round: boolean;
     }>;
     const out: Array<{ key: string; x: number; z: number; y: number; h: number; size: number; rotY: number; round: boolean }> = [];
+    const expandedFloors = expandLevels(sketch.levels ?? []);
+    const levelById = new Map(sortedLevels.map((level) => [level.id, level]));
+    const supportInputs = new Map<string, ReturnType<typeof detail3dInputForSketch>>();
+    const pxPerMeter = mPerPx > 0 ? 1 / mPerPx : 1;
 
     for (let gi = 0; gi < grids.length; gi++) {
       if (visibleGrids && visibleGrids[gi] === false) continue;
@@ -649,40 +654,41 @@ function StructuralColumns({
       const rotRad = (rotDeg * Math.PI) / 180;
       const cosR = Math.cos(rotRad);
       const sinR = Math.sin(rotRad);
-      for (let li = 0; li < sortedLevels.length; li++) {
-        const lv = sortedLevels[li];
-        if (!levelInRange(grid, lv, sortedLevels)) continue;
-        const { spansX, spansY } = spansForLevel(grid, lv.id);
-        const next = sortedLevels[li + 1];
-        const floorH = Number.isFinite(Number(lv.typicalHeight)) && Number(lv.typicalHeight) > 0
-          ? Number(lv.typicalHeight)
-          : (next ? next.mdpl - lv.mdpl : 3);
-        const k = Math.max(1, Math.round(lv.typicalCount ?? 1));
-        const totalH = Math.max(0.1, floorH * k);
-        const yBase = lv.mdpl - baseMdpl;
-        for (const cp of gridColumnPoints(grid, lv.id, spansX, spansY)) {
-          {
-            // Rotasi sumbu grid (CW positif di 2D = CW di bidang XZ ketika dilihat dari atas).
-            const lx = cp.mx;
-            const lz = cp.my;
-            const rx = lx * cosR - lz * sinR;
-            const rz = lx * sinR + lz * cosR;
-            out.push({
-              key: `g${gi}_${lv.id}_${cp.key}`,
-              x: ox + rx,
-              z: oz + rz,
-              y: yBase + totalH / 2,
-              h: totalH,
-              size: colM,
-              rotY: -rotRad,
-              round: isCircularColumn(grid),
-            });
-          }
+      for (const floor of expandedFloors) {
+        const lv = levelById.get(floor.sourceId);
+        if (!lv || !levelInRange(grid, lv, sortedLevels)) continue;
+        const { spansX, spansY } = spansForLevel(grid, floor.sourceId);
+        let supportInput = supportInputs.get(floor.sourceId);
+        if (!supportInput) {
+          supportInput = detail3dInputForSketch(sketch, floor.sourceId, pxPerMeter);
+          supportInputs.set(floor.sourceId, supportInput);
+        }
+        const yBase = floor.baseMdpl - baseMdpl - FLOOR_FINISH_THICKNESS_M;
+        for (const cp of gridColumnPoints(grid, floor.sourceId, spansX, spansY)) {
+          const center = gridLocalToWorld(grid, cp.mx, cp.my, pxPerMeter);
+          const top = floor.baseMdpl - baseMdpl + detail3dColumnTopAt(supportInput, center);
+          const columnHeight = top - yBase;
+          if (!(columnHeight > 1e-4)) continue;
+          // Rotasi sumbu grid (CW positif di 2D = CW di bidang XZ ketika dilihat dari atas).
+          const lx = cp.mx;
+          const lz = cp.my;
+          const rx = lx * cosR - lz * sinR;
+          const rz = lx * sinR + lz * cosR;
+          out.push({
+            key: `g${gi}_${floor.id}_${cp.key}`,
+            x: ox + rx,
+            z: oz + rz,
+            y: (yBase + top) / 2,
+            h: columnHeight,
+            size: colM,
+            rotY: -rotRad,
+            round: isCircularColumn(grid),
+          });
         }
       }
     }
     return out;
-  }, [grids, sortedLevels, origin.x, origin.y, mPerPx, baseMdpl, visibleGrids]);
+  }, [grids, sortedLevels, sketch, origin.x, origin.y, mPerPx, baseMdpl, visibleGrids]);
 
 
   if (items.length === 0) return null;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLevelDetail3d, detail3dInputForSketch, levelWallHeight, type Detail3dInput } from "./level-detail-3d";
+import { buildLevelDetail3d, detail3dColumnTopAt, detail3dInputForSketch, levelWallHeight, type Detail3dInput } from "./level-detail-3d";
 import { edgeMaterialKey, type EdgeMaterial } from "./edge-segments";
 
 const PPM = 100; // 100 px = 1 m
@@ -149,7 +149,7 @@ test("slab 300 mm berada dari −350 sampai −50 mm terhadap FFL", () => {
   assert.equal(slabs[0]?.top, -0.05);
 });
 
-test("kolom struktur grid tampil setinggi level dan memotong dinding", async () => {
+test("kolom struktur grid tanpa tumpuan di atas mencapai FFL level berikutnya dan memotong dinding", async () => {
   const { detail3dColumnRings } = await import("./level-detail-3d");
   const grid = { enabled: true, origin: { x: 0, y: 0 }, rotation: 0, spansX: [5], spansY: [4], colSizeCm: 50 };
   const rings = detail3dColumnRings([grid as any], L, [{ id: L, mdpl: 0 }], PPM);
@@ -159,7 +159,7 @@ test("kolom struktur grid tampil setinggi level dan memotong dinding", async () 
   const columns = model.prisms.filter((p) => p.kind === "column");
   assert.equal(columns.length, 4);
   assert.equal(model.counts.columns, 4);
-  for (const c of columns) { assert.equal(c.bottom, 0); assert.equal(c.top, 3.45); }
+  for (const c of columns) { assert.equal(c.bottom, -0.05); assert.equal(c.top, 3.5); }
   const xs = columns[0]!.outer.map((p) => p.x);
   assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 0.5) < 1e-6);
   // Dinding tidak lagi menempati tapak kolom di ujungnya (x 0..0,25 m).
@@ -220,6 +220,40 @@ test("dinding sebagian di bawah pelat: dasar pelat di bawah pelat, 50 mm di bawa
 });
 
 const upperSlab = (thicknessMm: number) => ({ outer: [{ x: -100, y: -100 }, { x: 600, y: -100 }, { x: 600, y: 100 }, { x: -100, y: 100 }], thicknessMm });
+const columnRing = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }, { x: 0, y: 50 }];
+test("puncak kolom memakai slab/kolom atas dan FFL pada area tanpa tumpuan", () => {
+  const input = { wallHeight: 3.5, upperSlabs: [upperSlab(400)], upperColumns: [columnRing] };
+  assert.equal(detail3dColumnTopAt(input, { x: 20, y: 20 }), 3.45);
+  assert.equal(detail3dColumnTopAt(input, { x: 500, y: 20 }), 3.45);
+  assert.equal(detail3dColumnTopAt(input, { x: 700, y: 20 }), 3.5);
+  assert.equal(detail3dColumnTopAt({ wallHeight: 3.5, upperSlabs: [{ ...upperSlab(400), holes: [columnRing] }] }, { x: 20, y: 20 }), 3.5);
+});
+test("kolom dimulai di atas slab levelnya dan berhenti di permukaan atas slab berikutnya", () => {
+  const model = buildLevelDetail3d(base({ columns: [columnRing], slabs: [{ outer: columnRing, thicknessMm: 400 }], upperSlabs: [upperSlab(400)] }));
+  const column = model.prisms.find((prism) => prism.kind === "column");
+  assert.ok(column);
+  assert.equal(column.bottom, -0.05);
+  assert.equal(column.top, 3.45);
+});
+test("kolom yang berlanjut ke level atas tanpa slab berhenti pada dasar kolom atas", () => {
+  const model = buildLevelDetail3d(base({ columns: [columnRing], upperColumns: [columnRing] }));
+  const column = model.prisms.find((prism) => prism.kind === "column");
+  assert.ok(column);
+  assert.equal(column.bottom, -0.05);
+  assert.equal(column.top, 3.45);
+});
+test("kolom di luar cakupan slab dan kolom level atas mencapai FFL berikutnya", () => {
+  const secondColumn = columnRing.map((point) => ({ x: point.x + 700, y: point.y }));
+  const model = buildLevelDetail3d(base({ columns: [columnRing, secondColumn], upperSlabs: [upperSlab(400)] }));
+  const tops = model.prisms.filter((prism) => prism.kind === "column").map((prism) => prism.top).sort((a, b) => a - b);
+  assert.deepEqual(tops, [3.45, 3.5]);
+});
+test("Detail 3D membawa tapak kolom level atas sebagai tumpuan", () => {
+  const grid = { enabled: true, origin: { x: 0, y: 0 }, rotation: 0, spansX: [5], spansY: [4], colSizeCm: 50 };
+  const input = detail3dInputForSketch({ levels: [{ id: "a", mdpl: 0 }, { id: "b", mdpl: 3.5 }], structuralGrid: grid as any }, "a", PPM);
+  assert.equal(input.columns?.length, 4);
+  assert.equal(input.upperColumns?.length, 4);
+});
 for (const material of ["solid", "concrete200", "concept", "curtain"] as const) {
   test(`puncak ${material} dibatasi dasar slab atas 400 mm dan dasar di atas slab sendiri`, () => {
     const line = wall(0, 0, 500, 0);

@@ -1,3 +1,4 @@
 # Geometry rules
-- Resolve structural wall/opening caps using upper slab elevations in shared level geometry for every 3D/section consumer; exclude wall bases from finish footprints and keep section finish unions separate to prevent overlaps.
+- Resolve structural wall/opening caps and column spans from upper slab/column supports in shared level geometry for every 3D/section consumer; exclude wall bases from finish footprints and keep section finish unions separate to prevent overlaps.
 - Wall/opening caps default to 50 mm below the next FFL wherever no upper slab covers them, so uncovered walls never stop at a neighbouring slab's underside.
+- Structural columns start at the current slab's top surface and stop at the upper slab/column support surface; where neither exists, they reach the next FFL.
