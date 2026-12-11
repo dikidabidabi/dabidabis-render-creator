@@ -27,8 +27,8 @@ test("garis tegak internal di atas pintu dihapus, garis kusen di bawahnya tetap 
   const seams = detail3dVerticalSeams(walls);
   assert.equal(walls.filter(prism => prism.bottom === 2.4).length, 1);
   for (const x of [2, 2.9]) {
-    assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", x, 0.075, 2.4, 3.5), []);
-    assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", x, 0.075, 0, 3.5), [[0, 2.4]]);
+    assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", x, 0.075, 2.4, 3.45), []);
+    assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", x, 0.075, 0, 3.45), [[0, 2.4]]);
   }
 });
 
@@ -38,8 +38,8 @@ test("garis sisi jendela hanya tersisa antara ambang dan puncak kaca", () => {
   }));
   const walls = model.prisms.filter(prism => prism.kind === "wall");
   const seams = detail3dVerticalSeams(walls);
-  assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", 1, 0.075, 0, 3.5), [[0.8, 2.4]]);
-  assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", 1, 0.075, 2.4, 3.5), []);
+  assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", 1, 0.075, 0, 3.45), [[0.8, 2.4]]);
+  assert.deepEqual(detail3dVisibleVerticalSegments(seams, "wall", 1, 0.075, 2.4, 3.45), []);
 });
 
 test("dua prisma yang hanya bertemu pada satu titik tidak kehilangan garis sudut", () => {

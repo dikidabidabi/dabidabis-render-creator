@@ -261,10 +261,9 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   }
 
   // ---- Batas puncak struktur di bawah level atas (relatif FFL) ----
-  // Di bawah pelat atas: dasar pelat; di bawah lantai atas tanpa pelat: dasar finishing.
+  // Di bawah pelat atas: dasar pelat; tanpa pelat di atasnya: 50 mm di bawah FFL atas.
   const capRegions: Array<{ shape: MultiPolygon; top: number }> = [];
   if (opts.capUnderUpper !== false) {
-    const upper = (input.upperFootprint ?? []).filter((poly) => poly[0] && poly[0].length >= 3);
     const slabsAbove = (input.upperSlabs ?? []).filter((slab) => slab.outer.length >= 3);
     const slabCover: Ring[][] = [];
     for (const slab of [...slabsAbove].sort((a, b) => normalizeFloorThicknessMm(b.thicknessMm) - normalizeFloorThicknessMm(a.thicknessMm))) {
@@ -272,12 +271,9 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
       if (shape.length) capRegions.push({ shape, top: wallHeight + floorSlabElevations(slab.thicknessMm).bottom });
       slabCover.push([slab.outer, ...(slab.holes ?? [])]);
     }
-    const rest = upper.length ? difference(unionPolygons(upper), unionPolygons(capRegions.flatMap((region) => region.shape))) : [];
-    if (rest.length) capRegions.push({ shape: rest, top: wallHeight - DETAIL3D_UNDER_FLOOR_GAP_M });
   }
-  const slabCapTop = opts.capUnderUpper !== false && input.upperSlabs?.length
-    ? wallHeight + floorSlabElevations(Math.max(...input.upperSlabs.map(slab => normalizeFloorThicknessMm(slab.thicknessMm)))).bottom
-    : wallHeight;
+  // Tanpa pelat di atasnya, dinding diteruskan sampai 50 mm di bawah FFL level atas.
+  const slabCapTop = opts.capUnderUpper !== false ? wallHeight - DETAIL3D_UNDER_FLOOR_GAP_M : wallHeight;
   const capTopAt = (a: P, b: P) => {
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     let top = slabCapTop;
@@ -457,7 +453,7 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   }
 
   // ---- Puncak dinding berhenti di dasar pelat atas (atau di bawah finishing atas) ----
-  if (capRegions.length) {
+  if (opts.capUnderUpper !== false) {
     const ordered = [...capRegions].sort((a, b) => a.top - b.top);
     const capped: Detail3dPrism[] = [];
     for (const source of prims) {

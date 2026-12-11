@@ -50,7 +50,7 @@ test("Dinding sirkulasi utuh dan dinding kantor dibatasi 2 m", () => {
     edgeAttrs[edgeMaterialKey("a", a, b)] = "standard150";
   }));
   const models = circulationModels({ ...source, lines, edgeAttrs });
-  assert.ok(models.focus.prisms.some(p => p.kind === "wall" && p.top === 4));
+  assert.ok(models.focus.prisms.some(p => p.kind === "wall" && Math.abs(p.top - 3.95) < 1e-9));
   assert.ok(models.context.prisms.some(p => p.kind === "wall" && p.top === 2));
   assert.ok(models.focus.prisms.filter(p => p.kind === "floor").every(p => p.outer.every(v => v.x <= 4)));
 });
