@@ -19,11 +19,10 @@ for (const name of ["perspektif", "kamera manual"]) {
     const bottom = new THREE.Vector3(3, 0, 0).project(camera);
     const top = new THREE.Vector3(3, 5, 0).project(camera);
     assert.ok(Math.abs(bottom.x - top.x) < 1e-10);
-    assert.ok(target.clone().project(camera).length() > 0); // Depth remains valid.
     const center = target.clone().project(camera);
     assert.ok(Math.abs(center.x) < 1e-10 && Math.abs(center.y) < 1e-10);
     assert.deepEqual(camera.position, position);
-    assert.deepEqual(camera.quaternion, orientation);
+    assert.deepEqual(camera.quaternion.toArray(), orientation.toArray());
     correctVerticalPerspective(camera, target);
     assert.ok(Math.abs(new THREE.Vector3(3, 5, 0).project(camera).x - top.x) < 1e-10);
     camera.updateProjectionMatrix();

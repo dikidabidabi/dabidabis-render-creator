@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Ceklis setiap lantai fisik pada Detail 3D full, semua aktif secara bawaan, tanpa mengubah elevasi lantai lain.
-- [ ] Koreksi vertikal perspektif/kamera manual pada kedua kotak; uji geometri dan alur layar.
+- [x] Ceklis setiap lantai fisik pada Detail 3D full, semua aktif secara bawaan, tanpa mengubah elevasi lantai lain; semua/sebagian/tanpa lantai diuji di layar.
+- [x] Koreksi vertikal perspektif/kamera manual pada kedua kotak; 16 tes lulus, akun uji dan kotak pada layar ponsel diperiksa tanpa kesalahan halaman.
 
 - [x] Gizmo kamera manual di Detail 3D dan Detail 3D full: klik-tarik X/Y/Z tersimpan saat dilepas; enam tarikan pada kedua kotak diperiksa dengan akun uji, 12 tes lulus; stylus fisik belum diuji.
 

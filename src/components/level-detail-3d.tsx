@@ -590,7 +590,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
       <div ref={cameraStageRef} className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
         {model.prisms.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">
-            Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
+            {floorChoices?.length && floorChoices.every(floor => hiddenFloorIds?.has(floor.id)) ? "Tidak ada lantai yang diaktifkan." : "Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa."}
           </div>
         ) : (
           <Canvas key={`${viewKey}:${activeManualCamera?.id ?? (view === "persp" ? "p" : "o")}`} orthographic={!activeManualCamera && view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={activeManualCamera ? { position: [activeManualCamera.position.x, activeManualCamera.position.y, activeManualCamera.position.z], up: [0, 1, 0], fov: 40, near: 0.05, far: camDist * 20 } : view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
