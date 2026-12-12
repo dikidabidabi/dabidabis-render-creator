@@ -2161,6 +2161,7 @@ function LevelDetail3dList({ sketch, onChange }: { sketch: Sketch; onChange: (pa
             key={item.id}
             levelName={item.name}
             input={item.input}
+            cameraStorageKey={`dabidabis_manual_cameras_${sketch.id}_${item.id}`}
             cladingSnapStep={MINOR_PX * metersPerPx(sketch.scale)}
             onCladingChange={(items) => {
               const others = (sketch.clading ?? []).filter((c) => c.levelId !== item.id);
@@ -2223,6 +2224,7 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
         levelName="Semua lantai"
         title={activeCut ? `Detail 3D full — ${cutLabel(activeCut, cutIndex)}` : "Detail 3D full — Semua lantai"}
         model={model}
+        cameraStorageKey={`dabidabis_manual_cameras_${sketch.id}_full`}
         showCeiling={showCeiling}
         onShowCeilingChange={setShowCeiling}
         onWindowTypeChange={(windowId, heightType) => onChange({

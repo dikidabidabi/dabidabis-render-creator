@@ -1,0 +1,56 @@
+import type { DetailView } from "./detail3d-edit";
+
+export type ManualCameraVector = { x: number; y: number; z: number };
+export type ManualCameraPoint = "camera" | "target";
+export type ManualCamera = {
+  id: string;
+  name: string;
+  position: ManualCameraVector;
+  target: ManualCameraVector;
+};
+
+const PLACEMENT_VIEWS: DetailView[] = ["top", "bottom", "south", "north", "west", "east"];
+
+export function canPlaceManualCamera(view: DetailView): boolean {
+  return PLACEMENT_VIEWS.includes(view);
+}
+
+export function moveManualCameraPoint(
+  cameras: ManualCamera[],
+  cameraId: string,
+  point: ManualCameraPoint,
+  delta: ManualCameraVector,
+): ManualCamera[] {
+  if (!Object.values(delta).every(Number.isFinite)) return cameras;
+  return cameras.map((camera) => camera.id !== cameraId ? camera : {
+    ...camera,
+    [point]: {
+      x: camera[point].x + delta.x,
+      y: camera[point].y + delta.y,
+      z: camera[point].z + delta.z,
+    },
+  });
+}
+
+export function removeManualCamera(cameras: ManualCamera[], cameraId: string): ManualCamera[] {
+  return cameras.filter((camera) => camera.id !== cameraId);
+}
+
+function isVector(value: unknown): value is ManualCameraVector {
+  if (!value || typeof value !== "object") return false;
+  const vector = value as Record<string, unknown>;
+  return [vector.x, vector.y, vector.z].every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate));
+}
+
+export function parseManualCameras(value: unknown): ManualCamera[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const camera = item as Record<string, unknown>;
+    if (typeof camera.id !== "string" || !camera.id || seen.has(camera.id)) return [];
+    if (typeof camera.name !== "string" || !isVector(camera.position) || !isVector(camera.target)) return [];
+    seen.add(camera.id);
+    return [{ id: camera.id, name: camera.name, position: camera.position, target: camera.target }];
+  });
+}

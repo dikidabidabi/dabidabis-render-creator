@@ -5,7 +5,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d } from "lucide-react";
+import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Target } from "lucide-react";
 import { DoorStylePicker } from "@/components/door-style-picker";
 import { DOOR_STYLES, type DoorStyle } from "@/lib/doors";
 import { CeilingHeightPicker } from "@/components/ceiling-height-picker";
@@ -27,6 +27,7 @@ import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { canPlaceManualCamera, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
 
 type R3fHandle = { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera; controls: unknown };
 function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle | null> }) {
@@ -35,6 +36,36 @@ function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle 
   return null;
 }
 type Shot = { id: string; dataUrl: string; ts: number };
+type ManualCameraGesture = { pointerId: number; position: ManualCameraVector };
+
+function ManualCameraMarkers({ cameras, draft, selected, onSelect }: {
+  cameras: ManualCamera[];
+  draft: { position: ManualCameraVector; target: ManualCameraVector } | null;
+  selected: { cameraId: string; point: ManualCameraPoint } | null;
+  onSelect: (cameraId: string, point: ManualCameraPoint) => void;
+}) {
+  const markers = cameras.flatMap((camera) => [
+    { key: `${camera.id}:camera`, cameraId: camera.id, point: "camera" as const, position: camera.position, label: `Titik kamera ${camera.name}` },
+    { key: `${camera.id}:target`, cameraId: camera.id, point: "target" as const, position: camera.target, label: `Titik arah ${camera.name}` },
+  ]);
+  if (draft) markers.push(
+    { key: "draft:camera", cameraId: "", point: "camera", position: draft.position, label: "Kamera baru" },
+    { key: "draft:target", cameraId: "", point: "target", position: draft.target, label: "Arah kamera baru" },
+  );
+  return <>{markers.map((marker) => <Html key={marker.key} position={[marker.position.x, marker.position.y, marker.position.z]} center zIndexRange={[80, 0]}>
+    <Button
+      type="button"
+      size="icon"
+      variant={selected?.cameraId === marker.cameraId && selected.point === marker.point ? "default" : "secondary"}
+      className="h-7 w-7 rounded-full border border-background shadow-md"
+      aria-label={marker.label}
+      aria-pressed={selected?.cameraId === marker.cameraId && selected.point === marker.point}
+      title={marker.label}
+      disabled={!marker.cameraId}
+      onClick={(event) => { event.stopPropagation(); if (marker.cameraId) onSelect(marker.cameraId, marker.point); }}
+    >{marker.point === "camera" ? <Camera className="h-3.5 w-3.5" /> : <Target className="h-3.5 w-3.5" />}</Button>
+  </Html>)}</>;
+}
 
 const EXPORT_CATEGORIES: { name: string; kinds: Detail3dMesh["kind"][] }[] = [
   { name: "Lantai", kinds: ["floor", "slab"] },
@@ -98,9 +129,11 @@ export type LevelDetail3dBoxProps = {
   /** Clading level ini dapat disunting langsung di kotak 3D. */
   onCladingChange?: (items: Clading[]) => void;
   cladingSnapStep?: number;
+  /** Penyimpanan kamera manual terpisah untuk setiap kotak 3D. */
+  cameraStorageKey: string;
 };
 
-export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep }: LevelDetail3dBoxProps) {
+export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey }: LevelDetail3dBoxProps) {
   const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
@@ -110,6 +143,15 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [marquee, setMarquee] = useState(false);
   const [view, setView] = useState<DetailView>("persp");
   const [offset, setOffset] = useState({ x: "0", y: "0", z: "0" });
+  const [manualCameras, setManualCameras] = useState<ManualCamera[]>([]);
+  const [loadedCameraKey, setLoadedCameraKey] = useState("");
+  const [activeManualCameraId, setActiveManualCameraId] = useState<string | null>(null);
+  const [selectedManualPoint, setSelectedManualPoint] = useState<{ cameraId: string; point: ManualCameraPoint } | null>(null);
+  const [manualMoveOffset, setManualMoveOffset] = useState({ x: "0", y: "0", z: "0" });
+  const [manualCameraMode, setManualCameraMode] = useState(false);
+  const [manualCameraDraft, setManualCameraDraft] = useState<{ position: ManualCameraVector; target: ManualCameraVector } | null>(null);
+  const manualGesture = useRef<ManualCameraGesture | null>(null);
+  const cameraStageRef = useRef<HTMLDivElement | null>(null);
   const moveVertices = (delta: VertexOffset) => {
     const id = selectedObject.startsWith("clading:") ? selectedObject.slice(8) : "";
     const item = cladingItems.find(c => c.id === id);
@@ -203,14 +245,31 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const r3f = useRef<R3fHandle | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
   const targetY = model.wallHeight * 0.35;
-  const setCamera = (preset: DetailView) => {
-    const projectionChanged = (preset === "persp") !== (view === "persp");
-    setView(preset);
-    if (projectionChanged) { setViewKey(k => k + 1); return; }
-    const h = r3f.current;
-    if (!h) return;
+  const activeManualCamera = manualCameras.find((camera) => camera.id === activeManualCameraId) ?? null;
+  const selectedCameraPoint = selectedManualPoint ? manualCameras.find((camera) => camera.id === selectedManualPoint.cameraId) : undefined;
+  useEffect(() => {
+    let cameras: ManualCamera[] = [];
+    try {
+      const raw = localStorage.getItem(cameraStorageKey);
+      cameras = raw ? parseManualCameras(JSON.parse(raw)) : [];
+    } catch { cameras = []; }
+    setManualCameras(cameras);
+    setLoadedCameraKey(cameraStorageKey);
+  }, [cameraStorageKey]);
+  useEffect(() => {
+    if (loadedCameraKey !== cameraStorageKey) return;
+    try { localStorage.setItem(cameraStorageKey, JSON.stringify(manualCameras)); } catch { /* local browser storage may be full */ }
+  }, [cameraStorageKey, loadedCameraKey, manualCameras]);
+  useEffect(() => {
+    if (selectedManualPoint && !manualCameras.some((camera) => camera.id === selectedManualPoint.cameraId)) setSelectedManualPoint(null);
+    if (activeManualCameraId && !manualCameras.some((camera) => camera.id === activeManualCameraId)) setActiveManualCameraId(null);
+  }, [manualCameras, selectedManualPoint, activeManualCameraId]);
+  useEffect(() => {
+    if (activeManualCamera) return;
+    const handle = r3f.current;
+    if (!handle) return;
     const d = camDist * 1.3;
-    const pos: Record<DetailView, [number, number, number]> = {
+    const positions: Record<DetailView, [number, number, number]> = {
       persp: [camDist * 0.7, camDist * 1.1, camDist * 0.9],
       iso: [camDist * 0.7, camDist * 1.1, camDist * 0.9],
       top: [0, d * 1.2, 0.001],
@@ -220,12 +279,59 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
       west: [-d, targetY, 0],
       east: [d, targetY, 0],
     };
-    h.camera.up.set(0, preset === "top" || preset === "bottom" ? 0 : 1, preset === "top" ? -1 : preset === "bottom" ? 1 : 0);
-    h.camera.position.set(...pos[preset]);
-    h.camera.lookAt(0, targetY, 0);
-    const c = h.controls as { target?: THREE.Vector3; update?: () => void } | null;
-    c?.target?.set(0, targetY, 0);
-    c?.update?.();
+    handle.camera.up.set(0, view === "top" || view === "bottom" ? 0 : 1, view === "top" ? -1 : view === "bottom" ? 1 : 0);
+    handle.camera.position.set(...positions[view]);
+    handle.camera.lookAt(0, targetY, 0);
+    const controls = handle.controls as { target?: THREE.Vector3; update?: () => void } | null;
+    controls?.target?.set(0, targetY, 0);
+    controls?.update?.();
+  }, [activeManualCamera, camDist, targetY, view, viewKey]);
+  const setCamera = (preset: DetailView) => {
+    const projectionChanged = (preset === "persp") !== (view === "persp" || !!activeManualCamera);
+    setView(preset);
+    setActiveManualCameraId(null);
+    setSelectedManualPoint(null);
+    setManualCameraMode(false);
+    setManualCameraDraft(null);
+    if (projectionChanged || activeManualCameraId) setViewKey((key) => key + 1);
+  };
+  const selectManualCamera = (id: string) => {
+    setActiveManualCameraId(id);
+    setSelectedManualPoint(null);
+    setManualCameraMode(false);
+    setManualCameraDraft(null);
+    setView("persp");
+    setViewKey((key) => key + 1);
+  };
+  const deleteManualCamera = (id: string) => {
+    setManualCameras((cameras) => removeManualCamera(cameras, id));
+    setSelectedManualPoint((selected) => selected?.cameraId === id ? null : selected);
+    if (activeManualCameraId === id) {
+      setActiveManualCameraId(null);
+      setViewKey((key) => key + 1);
+    }
+  };
+  const moveSelectedManualPoint = () => {
+    if (!selectedManualPoint) return;
+    const delta = { x: Number(manualMoveOffset.x) / 1000, y: Number(manualMoveOffset.y) / 1000, z: Number(manualMoveOffset.z) / 1000 };
+    if (!Object.values(delta).every(Number.isFinite)) return;
+    setManualCameras((cameras) => moveManualCameraPoint(cameras, selectedManualPoint.cameraId, selectedManualPoint.point, delta));
+    setManualMoveOffset({ x: "0", y: "0", z: "0" });
+    if (activeManualCameraId === selectedManualPoint.cameraId) setViewKey((key) => key + 1);
+  };
+  const pointFromScreen = (clientX: number, clientY: number, plane: "camera" | "target"): ManualCameraVector | null => {
+    const handle = r3f.current;
+    const rect = cameraStageRef.current?.getBoundingClientRect();
+    if (!handle || !rect || rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, handle.camera);
+    const forward = handle.camera.getWorldDirection(new THREE.Vector3()).normalize();
+    const center = new THREE.Vector3(0, targetY, 0);
+    const planePoint = plane === "camera" ? center.clone().addScaledVector(forward, -camDist * 0.65) : center;
+    const targetPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, planePoint);
+    const point = raycaster.ray.intersectPlane(targetPlane, new THREE.Vector3());
+    return point ? { x: point.x, y: point.y, z: point.z } : null;
   };
   const capture = (targetW?: number): string | null => {
     const h = r3f.current;
@@ -320,12 +426,34 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 <Video className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end">
               <DropdownMenuLabel className="text-xs">Kamera</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {DETAIL_VIEWS.map((c) => (
                 <DropdownMenuItem key={c.value} onSelect={() => setCamera(c.value)}>{c.label}</DropdownMenuItem>
               ))}
+              {manualCameras.length > 0 && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs">Kamera manual</DropdownMenuLabel>
+                {manualCameras.map((camera) => <DropdownMenuItem key={`view:${camera.id}`} onSelect={() => selectManualCamera(camera.id)}>
+                  <Check className={cn("mr-2 h-3.5 w-3.5", activeManualCameraId === camera.id ? "opacity-100" : "opacity-0")} />{camera.name}
+                </DropdownMenuItem>)}
+                <DropdownMenuSeparator />
+                {manualCameras.map((camera) => <DropdownMenuItem key={`remove:${camera.id}`} onSelect={() => deleteManualCamera(camera.id)}>
+                  <Trash2 className="mr-2 h-3.5 w-3.5" />Hapus {camera.name}
+                </DropdownMenuItem>)}
+              </>}
+              {canPlaceManualCamera(view) && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => {
+                  setManualCameraMode((enabled) => !enabled);
+                  setActiveManualCameraId(null);
+                  setSelectedManualPoint(null);
+                  setManualCameraDraft(null);
+                }}>
+                  <MousePointer2 className="mr-2 h-3.5 w-3.5" />{manualCameraMode ? "Selesai manual camera" : "Manual camera"}
+                </DropdownMenuItem>
+              </>}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={meshes.length === 0} onClick={takeShot} aria-label="Screenshot" title="Screenshot">
@@ -372,20 +500,26 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Terapkan geser vertex" title="Terapkan geser vertex" disabled={!vertexIds.length || !Object.values(offset).every(value => value.trim() !== "" && Number.isFinite(Number(value)))} onClick={() => { moveVertices({ x: Number(offset.x) / 1000, y: Number(offset.y) / 1000, z: Number(offset.z) / 1000 }); setOffset({ x: "0", y: "0", z: "0" }); }}><Check className="h-4 w-4" /></Button>
           </>}
         </>}
-        <span className="ml-auto text-xs text-muted-foreground">{DETAIL_VIEWS.find(preset => preset.value === view)?.label}</span>
+        {selectedCameraPoint && selectedManualPoint && <>
+          <span className="text-xs text-muted-foreground">{selectedCameraPoint.name} · {selectedManualPoint.point === "camera" ? "Titik kamera" : "Titik arah"}</span>
+          {(["x", "y", "z"] as const).map((axis) => <label key={axis} className="flex items-center gap-1 text-xs"><span>Δ{axis.toUpperCase()}</span><Input type="number" className="h-8 w-20" value={manualMoveOffset[axis]} aria-label={`Geser titik ${selectedManualPoint.point === "camera" ? "kamera" : "arah"} ${axis.toUpperCase()} (mm)`} onChange={(event) => setManualMoveOffset({ ...manualMoveOffset, [axis]: event.target.value })} /></label>)}
+          <span className="text-xs text-muted-foreground">mm</span>
+          <Button size="icon" variant="outline" className="h-8 w-8" aria-label={`Terapkan geser titik ${selectedManualPoint.point === "camera" ? "kamera" : "arah"}`} title="Terapkan geser titik" disabled={!Object.values(manualMoveOffset).every((value) => value.trim() !== "" && Number.isFinite(Number(value)))} onClick={moveSelectedManualPoint}><Check className="h-4 w-4" /></Button>
+        </>}
+        <span className="ml-auto text-xs text-muted-foreground">{activeManualCamera?.name ?? DETAIL_VIEWS.find((preset) => preset.value === view)?.label}</span>
       </div>
       {editing && onRoomCeilingChange && <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">
         {model.rooms.map(room => <div key={room.id} className="flex min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs" title={room.name}>{room.name}</span><div className="w-36 shrink-0"><CeilingHeightPicker value={room.ceilingHeightM} label={`Tinggi plafon ${room.name}`} onChange={height => onRoomCeilingChange(room.id, height)} /></div></div>)}
       </div>}
       {editing && onDoorStyleChange && editableDoors.length > 0 && <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">{editableDoors.map((door, index) => <div key={door.id} className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs">Pintu {index + 1}</span><div className="min-w-0 flex-1"><DoorStylePicker value={door.style} label={`Tipe pintu ${index + 1}`} onChange={style => onDoorStyleChange(door.id, style)} /></div></div>)}</div>}
       {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditPanel items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} ppm={cladingPpm} snapStep={snapStep} />}
-      <div className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
+      <div ref={cameraStageRef} className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
         {model.prisms.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">
             Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
           </div>
         ) : (
-          <Canvas key={`${viewKey}:${view === "persp" ? "p" : "o"}`} orthographic={view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
+          <Canvas key={`${viewKey}:${activeManualCamera?.id ?? (view === "persp" ? "p" : "o")}`} orthographic={!activeManualCamera && view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={activeManualCamera ? { position: [activeManualCamera.position.x, activeManualCamera.position.y, activeManualCamera.position.z], fov: 40, near: 0.05, far: camDist * 20 } : view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
             {visualMode === "solid" && <>
               <ambientLight intensity={0.55} />
@@ -424,6 +558,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 );
               })}
             </group>}
+            {!manualCameraMode && <ManualCameraMarkers cameras={manualCameras} draft={manualCameraDraft} selected={selectedManualPoint} onSelect={(cameraId, point) => { setSelectedManualPoint({ cameraId, point }); setManualMoveOffset({ x: "0", y: "0", z: "0" }); }} />}
             {visualMode === "solid" && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.16, 0]} receiveShadow>
               <planeGeometry args={[span * 4, span * 4]} />
               <shadowMaterial opacity={0.18} />
@@ -468,10 +603,53 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               </DropdownMenu>
             </Html>)}
             {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditor items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} onPreview={items => setCladingPreview(items ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : null)} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
-            <OrbitControls makeDefault target={[0, model.wallHeight * 0.35, 0]} enableDamping enableRotate={!marquee && (view === "iso" || view === "persp")} />
+            <OrbitControls makeDefault target={activeManualCamera ? [activeManualCamera.target.x, activeManualCamera.target.y, activeManualCamera.target.z] : [0, model.wallHeight * 0.35, 0]} enableDamping enabled={!manualCameraMode} enableRotate={!marquee && (view === "iso" || view === "persp" || !!activeManualCamera)} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
         )}
+        {manualCameraMode && model.prisms.length > 0 && <div
+          className="absolute inset-0 z-10 touch-none cursor-crosshair"
+          aria-label="Buat kamera manual"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            const position = pointFromScreen(event.clientX, event.clientY, "camera");
+            if (!position) return;
+            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? { x: 0, y: targetY, z: 0 };
+            manualGesture.current = { pointerId: event.pointerId, position };
+            setManualCameraDraft({ position, target });
+          }}
+          onPointerMove={(event) => {
+            const gesture = manualGesture.current;
+            if (!gesture || gesture.pointerId !== event.pointerId) return;
+            const target = pointFromScreen(event.clientX, event.clientY, "target");
+            if (target) setManualCameraDraft({ position: gesture.position, target });
+          }}
+          onPointerUp={(event) => {
+            const gesture = manualGesture.current;
+            if (!gesture || gesture.pointerId !== event.pointerId) return;
+            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? { x: 0, y: targetY, z: 0 };
+            manualGesture.current = null;
+            setManualCameraDraft(null);
+            let number = 1;
+            const names = new Set(manualCameras.map((camera) => camera.name));
+            while (names.has(`Kamera Manual ${number}`)) number += 1;
+            const id = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            setManualCameras((cameras) => [...cameras, { id, name: `Kamera Manual ${number}`, position: gesture.position, target }]);
+            setSelectedManualPoint(null);
+            setActiveManualCameraId(id);
+            setManualCameraMode(false);
+            setView("persp");
+            setViewKey((key) => key + 1);
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }}
+          onPointerCancel={(event) => {
+            if (manualGesture.current?.pointerId !== event.pointerId) return;
+            manualGesture.current = null;
+            setManualCameraDraft(null);
+          }}
+        />}
         {vertexMode && marquee && activeObject && <div className="absolute inset-0 z-20 touch-none cursor-crosshair" aria-label="Area marquee vertex"
           onPointerDown={event => {
             if (event.button !== 0) return;

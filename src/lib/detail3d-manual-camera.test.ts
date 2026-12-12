@@ -1,0 +1,35 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { canPlaceManualCamera, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera } from "./detail3d-manual-camera";
+
+const camera: ManualCamera = {
+  id: "cam-a",
+  name: "Kamera Manual 1",
+  position: { x: 1, y: 2, z: 3 },
+  target: { x: 4, y: 5, z: 6 },
+};
+
+test("kamera manual dapat dibuat dari enam arah ortogonal, bukan perspektif atau aksonometri", () => {
+  for (const view of ["top", "bottom", "south", "north", "west", "east"] as const) assert.equal(canPlaceManualCamera(view), true);
+  assert.equal(canPlaceManualCamera("persp"), false);
+  assert.equal(canPlaceManualCamera("iso"), false);
+});
+
+test("geser titik kamera pada X/Y/Z mempertahankan titik arah", () => {
+  const moved = moveManualCameraPoint([camera], "cam-a", "camera", { x: 0.1, y: -0.2, z: 0.3 });
+  assert.deepEqual(moved[0]?.position, { x: 1.1, y: 1.8, z: 3.3 });
+  assert.deepEqual(moved[0]?.target, camera.target);
+});
+
+test("menghapus kamera manual menghapus satu pasangan kamera dan titik arah", () => {
+  assert.deepEqual(removeManualCamera([camera], "cam-a"), []);
+});
+
+test("daftar tersimpan mengabaikan titik rusak dan ID kamera duplikat", () => {
+  const parsed = parseManualCameras([
+    camera,
+    { ...camera, name: "Duplikat" },
+    { id: "bad", name: "Tidak lengkap", position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: NaN, z: 0 } },
+  ]);
+  assert.deepEqual(parsed, [camera]);
+});

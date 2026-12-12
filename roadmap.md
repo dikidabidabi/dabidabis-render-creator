@@ -59,3 +59,7 @@
 - [x] Sambungan balok dari atas pelat; dasar dinding di atas pelat, puncak dinding/window wall di bawah pelat atas; hatch beton dan finishing terpisah; 93 tes lulus, slide Detail potongan pada akun uji tampil tanpa kesalahan.
 - [x] Kolom struktur dimulai dari permukaan atas slab dan mencapai tumpuan slab/kolom di atasnya, atau FFL tanpa keduanya; Model 3D, Detail 3D, dan potongan tersinkron; 448 tes lulus.
 - [x] Kotak Detail 3D dan Detail 3D full: Wireframe sebagai bawaan, pilihan Solid, slide Presentasi Detail 3D tetap Solid; alur kedua kotak diverifikasi.
+
+- [ ] Kotak Detail 3D dan Detail 3D full: buat kamera manual melalui klik-tarik pada enam view ortogonal, dan simpan daftar kamera per kotak.
+- [ ] Kamera manual: tampilkan dua titik, pilih titik untuk geser X/Y/Z, gunakan kamera sebagai view, serta hapus pasangan kamera dan titik arah.
+- [ ] Uji aturan kamera manual dan alur kedua kotak pada layar.
