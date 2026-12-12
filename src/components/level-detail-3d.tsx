@@ -48,10 +48,6 @@ function ManualCameraMarkers({ cameras, draft, selected, onSelect }: {
     { key: `${camera.id}:camera`, cameraId: camera.id, point: "camera" as const, position: camera.position, label: `Titik kamera ${camera.name}` },
     { key: `${camera.id}:target`, cameraId: camera.id, point: "target" as const, position: camera.target, label: `Titik arah ${camera.name}` },
   ]);
-  if (draft) markers.push(
-    { key: "draft:camera", cameraId: "", point: "camera", position: draft.position, label: "Kamera baru" },
-    { key: "draft:target", cameraId: "", point: "target", position: draft.target, label: "Arah kamera baru" },
-  );
   return <>{markers.map((marker) => <Html key={marker.key} position={[marker.position.x, marker.position.y, marker.position.z]} center zIndexRange={[80, 0]}>
     <Button
       type="button"
@@ -64,7 +60,10 @@ function ManualCameraMarkers({ cameras, draft, selected, onSelect }: {
       disabled={!marker.cameraId}
       onClick={(event) => { event.stopPropagation(); if (marker.cameraId) onSelect(marker.cameraId, marker.point); }}
     >{marker.point === "camera" ? <Camera className="h-3.5 w-3.5" /> : <Target className="h-3.5 w-3.5" />}</Button>
-  </Html>)}</>;
+  </Html>)}{draft && <>
+    <Html position={[draft.position.x, draft.position.y, draft.position.z]} center zIndexRange={[80, 0]}><span className="grid h-7 w-7 place-items-center rounded-full border border-background bg-primary text-primary-foreground shadow-md" aria-label="Kamera baru"><Camera className="h-3.5 w-3.5" /></span></Html>
+    <Html position={[draft.target.x, draft.target.y, draft.target.z]} center zIndexRange={[80, 0]}><span className="grid h-7 w-7 place-items-center rounded-full border border-background bg-secondary text-secondary-foreground shadow-md" aria-label="Arah kamera baru"><Target className="h-3.5 w-3.5" /></span></Html>
+  </>}</>;
 }
 
 const EXPORT_CATEGORIES: { name: string; kinds: Detail3dMesh["kind"][] }[] = [
@@ -287,7 +286,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     controls?.update?.();
   }, [activeManualCamera, camDist, targetY, view, viewKey]);
   const setCamera = (preset: DetailView) => {
-    const projectionChanged = (preset === "persp") !== (view === "persp" || !!activeManualCamera);
+    const projectionChanged = (preset === "persp") !== (view === "persp") || !!activeManualCamera;
     setView(preset);
     setActiveManualCameraId(null);
     setSelectedManualPoint(null);
@@ -475,7 +474,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               <DropdownMenuItem onSelect={() => void exportModel("glb")}>glTF Binary (.glb)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setView("persp"); setViewKey((k) => k + 1); }} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setActiveManualCameraId(null); setSelectedManualPoint(null); setManualCameraMode(false); setManualCameraDraft(null); setView("persp"); setViewKey((key) => key + 1); }} aria-label="Atur ulang tampilan" title="Atur ulang tampilan">
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
           <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => setFullscreen((f) => !f)} aria-label={fullscreen ? "Perkecil" : "Layar penuh"} title={fullscreen ? "Perkecil" : "Layar penuh"}>
@@ -519,7 +518,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
           </div>
         ) : (
-          <Canvas key={`${viewKey}:${activeManualCamera?.id ?? (view === "persp" ? "p" : "o")}`} orthographic={!activeManualCamera && view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={activeManualCamera ? { position: [activeManualCamera.position.x, activeManualCamera.position.y, activeManualCamera.position.z], fov: 40, near: 0.05, far: camDist * 20 } : view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
+          <Canvas key={`${viewKey}:${activeManualCamera?.id ?? (view === "persp" ? "p" : "o")}`} orthographic={!activeManualCamera && view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={activeManualCamera ? { position: [activeManualCamera.position.x, activeManualCamera.position.y, activeManualCamera.position.z], up: [0, 1, 0], fov: 40, near: 0.05, far: camDist * 20 } : view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
             {visualMode === "solid" && <>
               <ambientLight intensity={0.55} />

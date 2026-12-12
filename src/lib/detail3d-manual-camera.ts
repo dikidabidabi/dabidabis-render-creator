@@ -24,11 +24,9 @@ export function moveManualCameraPoint(
   if (!Object.values(delta).every(Number.isFinite)) return cameras;
   return cameras.map((camera) => camera.id !== cameraId ? camera : {
     ...camera,
-    [point]: {
-      x: camera[point].x + delta.x,
-      y: camera[point].y + delta.y,
-      z: camera[point].z + delta.z,
-    },
+    ...(point === "camera"
+      ? { position: { x: camera.position.x + delta.x, y: camera.position.y + delta.y, z: camera.position.z + delta.z } }
+      : { target: { x: camera.target.x + delta.x, y: camera.target.y + delta.y, z: camera.target.z + delta.z } }),
   });
 }
 
