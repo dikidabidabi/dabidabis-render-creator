@@ -31,6 +31,15 @@ test("menghapus kamera manual menghapus satu pasangan kamera dan titik arah", ()
   assert.deepEqual(removeManualCamera([camera], "cam-a"), []);
 });
 
+for (const axis of ["x", "y", "z"] as const) {
+  test(`tarikan gizmo ${axis.toUpperCase()} hanya menggeser sumbu kamera yang dipilih`, () => {
+    const delta = { x: 0, y: 0, z: 0, [axis]: 0.75 };
+    const moved = moveManualCameraPoint([camera], camera.id, "camera", delta);
+    assert.deepEqual(moved[0]?.position, { ...camera.position, [axis]: camera.position[axis] + 0.75 });
+    assert.deepEqual(moved[0]?.target, camera.target);
+  });
+}
+
 test("daftar tersimpan mengabaikan titik rusak dan ID kamera duplikat", () => {
   const parsed = parseManualCameras([
     camera,

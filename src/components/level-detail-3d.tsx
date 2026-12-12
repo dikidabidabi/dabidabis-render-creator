@@ -2,7 +2,7 @@
 // pintu, dan jendela. Tinggi dinding mengikuti tinggi level.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Edges, Html, OrbitControls } from "@react-three/drei";
+import { Edges, Html, OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Target } from "lucide-react";
@@ -38,17 +38,51 @@ function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle 
 type Shot = { id: string; dataUrl: string; ts: number };
 type ManualCameraGesture = { pointerId: number; position: ManualCameraVector };
 
-function ManualCameraMarkers({ cameras, draft, selected, onSelect }: {
+function ManualCameraGizmo({ position, label, point, onMove }: {
+  position: ManualCameraVector;
+  label: string;
+  point: ManualCameraPoint;
+  onMove: (delta: ManualCameraVector) => void;
+}) {
+  const handle = useMemo(() => new THREE.Group(), []);
+  const dragging = useRef(false);
+  useEffect(() => {
+    handle.position.set(position.x, position.y, position.z);
+  }, [handle, position.x, position.y, position.z]);
+  return <>
+    <primitive object={handle}>
+      <Html center zIndexRange={[80, 0]}>
+        <Button type="button" size="icon" className="h-7 w-7 rounded-full border border-background shadow-md"
+          aria-label={label} aria-pressed data-manual-camera-gizmo title={label}>
+          {point === "camera" ? <Camera className="h-3.5 w-3.5" /> : <Target className="h-3.5 w-3.5" />}
+        </Button>
+      </Html>
+    </primitive>
+    <TransformControls object={handle} mode="translate" space="world" size={0.9}
+      onMouseDown={() => { dragging.current = true; }}
+      onMouseUp={() => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        onMove({ x: handle.position.x - position.x, y: handle.position.y - position.y, z: handle.position.z - position.z });
+      }} />
+  </>;
+}
+
+function ManualCameraMarkers({ cameras, draft, selected, onSelect, onMove }: {
   cameras: ManualCamera[];
   draft: { position: ManualCameraVector; target: ManualCameraVector } | null;
   selected: { cameraId: string; point: ManualCameraPoint } | null;
   onSelect: (cameraId: string, point: ManualCameraPoint) => void;
+  onMove: (cameraId: string, point: ManualCameraPoint, delta: ManualCameraVector) => void;
 }) {
   const markers = cameras.flatMap((camera) => [
     { key: `${camera.id}:camera`, cameraId: camera.id, point: "camera" as const, position: camera.position, label: `Titik kamera ${camera.name}` },
     { key: `${camera.id}:target`, cameraId: camera.id, point: "target" as const, position: camera.target, label: `Titik arah ${camera.name}` },
   ]);
-  return <>{markers.map((marker) => <Html key={marker.key} position={[marker.position.x, marker.position.y, marker.position.z]} center zIndexRange={[80, 0]}>
+  return <>{markers.map((marker) => selected?.cameraId === marker.cameraId && selected.point === marker.point
+    ? <ManualCameraGizmo key={marker.key} position={marker.position} label={marker.label} point={marker.point}
+        onMove={(delta) => onMove(marker.cameraId, marker.point, delta)} />
+    : <Html key={marker.key} position={[marker.position.x, marker.position.y, marker.position.z]} center zIndexRange={[80, 0]}>
     <Button
       type="button"
       size="icon"
@@ -572,7 +606,9 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 );
               })}
             </group>}
-            {!manualCameraMode && <ManualCameraMarkers cameras={manualCameras} draft={manualCameraDraft} selected={selectedManualPoint} onSelect={(cameraId, point) => { setSelectedManualPoint({ cameraId, point }); setManualMoveOffset({ x: "0", y: "0", z: "0" }); }} />}
+            {!manualCameraMode && <ManualCameraMarkers cameras={manualCameras} draft={manualCameraDraft} selected={selectedManualPoint}
+              onSelect={(cameraId, point) => { setSelectedManualPoint({ cameraId, point }); setManualMoveOffset({ x: "0", y: "0", z: "0" }); }}
+              onMove={(cameraId, point, delta) => setManualCameras((cameras) => moveManualCameraPoint(cameras, cameraId, point, delta))} />}
             {visualMode === "solid" && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.16, 0]} receiveShadow>
               <planeGeometry args={[span * 4, span * 4]} />
               <shadowMaterial opacity={0.18} />
