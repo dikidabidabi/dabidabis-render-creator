@@ -722,7 +722,14 @@ export function roomLabelPoint(ring: Ring): P {
  * Detail 3D full: semua level (termasuk salinan tipikal) ditumpuk pada
  * elevasi sebenarnya menjadi satu bangunan utuh. Elevasi relatif ke level terendah.
  */
-export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number, opts: { extra?: (input: Detail3dInput, model: Detail3dModel) => Detail3dPrism[] } = {}): Detail3dModel {
+export function detail3dFloorChoices(levels: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number }>) {
+  return [...levels].sort((a, b) => a.mdpl - b.mdpl).flatMap(level => {
+    const copies = Math.max(1, Math.round(Number(level.typicalCount) || 1));
+    return Array.from({ length: copies }, (_, copy) => ({ id: `${level.id}:${copy}`, name: copies > 1 ? `${level.name ?? level.id} · ${copy + 1}` : level.name ?? level.id }));
+  });
+}
+
+export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number, opts: { hiddenFloorIds?: ReadonlySet<string>; extra?: (input: Detail3dInput, model: Detail3dModel) => Detail3dPrism[] } = {}): Detail3dModel {
   const levels = [...(sketch.levels ?? [])].map((lv) => ({ ...lv, mdpl: Number(lv.mdpl) || 0 })).sort((a, b) => a.mdpl - b.mdpl);
   const prisms: Detail3dPrism[] = [];
   const windows: Detail3dModel["windows"] = [];
@@ -744,6 +751,8 @@ export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number
     const model = opts.extra ? { ...built, prisms: [...built.prisms, ...opts.extra(levelInput, built)] } : built;
     for (let c = 0; c < copies; c++) {
       const dz = base + c * height;
+      topM = Math.max(topM, dz + model.wallHeight);
+      if (opts.hiddenFloorIds?.has(`${lv.id}:${c}`)) continue;
       for (const p of model.prisms) {
         // Clading hanya ada pada level penempatannya, tidak ikut salinan tipikal.
         if (c > 0 && p.cladingId) continue;

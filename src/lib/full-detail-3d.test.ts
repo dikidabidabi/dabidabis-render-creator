@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildFullDetail3d } from "./level-detail-3d";
+import { buildFullDetail3d, detail3dFloorChoices } from "./level-detail-3d";
 
 const room = (levelId: string) => ({ id: `r-${levelId}`, name: "Kantor", levelId, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], color: "#ccc" });
 
@@ -9,4 +9,24 @@ test("Detail 3D full menumpuk semua lantai pada elevasi sebenarnya", () => {
   const floors = buildFullDetail3d(sketch as never, 20).prisms.filter((p) => p.kind === "floor");
   assert.ok(floors.some((p) => p.top <= 0.01));
   assert.ok(floors.some((p) => p.top > 3.9 && p.top < 4.1));
+});
+
+const sketch = { levels: [{ id: "a", name: "LT 1", mdpl: 10, typicalCount: 2, typicalHeight: 3 }, { id: "b", name: "LT 3", mdpl: 14 }], layers: [room("a"), room("b")] };
+test("semua lantai termasuk salinan tipikal tampil secara bawaan", () => {
+  assert.deepEqual(detail3dFloorChoices(sketch.levels).map(floor => floor.id), ["a:0", "a:1", "b:0"]);
+  assert.deepEqual(buildFullDetail3d(sketch, 20).prisms.filter(p => p.kind === "floor").map(p => p.top), [0, 3, 7]);
+});
+test("lantai tanpa ceklis tidak tampil dan elevasi lantai lain tidak bergeser", () => {
+  const model = buildFullDetail3d(sketch, 20, { hiddenFloorIds: new Set(["a:0"]) });
+  assert.deepEqual(model.prisms.filter(p => p.kind === "floor").map(p => p.top), [3, 7]);
+  assert.deepEqual(model.rooms.map(r => r.id), ["r-b"]);
+});
+test("salinan tipikal dapat dinonaktifkan terpisah", () => {
+  assert.deepEqual(buildFullDetail3d(sketch, 20, { hiddenFloorIds: new Set(["a:1"]) }).prisms.filter(p => p.kind === "floor").map(p => p.top), [0, 7]);
+});
+test("semua lantai boleh dinonaktifkan dan diaktifkan kembali", () => {
+  const hiddenFloorIds = new Set(["a:0", "a:1", "b:0"]);
+  assert.equal(buildFullDetail3d(sketch, 20, { hiddenFloorIds }).prisms.length, 0);
+  hiddenFloorIds.delete("b:0");
+  assert.deepEqual(buildFullDetail3d(sketch, 20, { hiddenFloorIds }).prisms.filter(p => p.kind === "floor").map(p => p.top), [7]);
 });

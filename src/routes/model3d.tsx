@@ -138,7 +138,7 @@ import { buildRoofMeshPositions, type Roof } from "@/lib/roofs";
 import { LevelDetail3dBox } from "@/components/level-detail-3d";
 import { detail3dCeilings } from "@/lib/detail3d-ceiling";
 import { clipPrismsToSection, section3dFrame, sectionCoords } from "@/lib/section-3d";
-import { buildFullDetail3d, detail3dColumnTopAt, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
+import { buildFullDetail3d, detail3dFloorChoices, detail3dColumnTopAt, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
 import type { EdgeMaterial } from "@/lib/edge-segments";
 import { mergeClading, type Clading } from "@/lib/clading";
 import { syncCladingInstances } from "@/lib/clading-ops";
@@ -2184,7 +2184,9 @@ function LevelDetail3dList({ sketch, onChange }: { sketch: Sketch; onChange: (pa
 function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: Partial<Sketch>) => void }) {
   const pxPerMeter = 1 / metersPerPx(sketch.scale);
   const [showCeiling, setShowCeiling] = useState(false);
-  const fullModel = useMemo(() => buildFullDetail3d(sketch, pxPerMeter, showCeiling ? { extra: (input) => detail3dCeilings(input) } : {}), [sketch, pxPerMeter, showCeiling]);
+  const [hiddenFloorIds, setHiddenFloorIds] = useState<Set<string>>(() => new Set());
+  const floorChoices = detail3dFloorChoices(sketch.levels ?? []);
+  const fullModel = useMemo(() => buildFullDetail3d(sketch, pxPerMeter, { hiddenFloorIds, ...(showCeiling ? { extra: (input: Parameters<typeof detail3dCeilings>[0]) => detail3dCeilings(input) } : {}) }), [sketch, pxPerMeter, showCeiling, hiddenFloorIds]);
   type Cut = { p1: { x: number; y: number }; p2: { x: number; y: number }; label?: string };
   const cuts = ((sketch as unknown as { sectionCuts?: Cut[] }).sectionCuts ?? []).filter((c) => c && c.p1 && c.p2);
   const cutLabel = (c: Cut, i: number) => { const l = c.label?.trim() || String.fromCharCode(65 + (i % 26)); return `Potongan ${l}-${l}`; };
@@ -2224,6 +2226,9 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
         levelName="Semua lantai"
         title={activeCut ? `Detail 3D full — ${cutLabel(activeCut, cutIndex)}` : "Detail 3D full — Semua lantai"}
         model={model}
+        floorChoices={floorChoices}
+        hiddenFloorIds={hiddenFloorIds}
+        onFloorVisibilityChange={(id, visible) => setHiddenFloorIds(previous => { const next = new Set(previous); if (visible) next.delete(id); else next.add(id); return next; })}
         cameraStorageKey={`dabidabis_manual_cameras_${sketch.id}_full`}
         showCeiling={showCeiling}
         onShowCeilingChange={setShowCeiling}

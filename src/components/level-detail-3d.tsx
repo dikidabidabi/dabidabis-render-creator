@@ -1,7 +1,7 @@
 // Kotak "Detail 3D" untuk satu level: lantai, dinding sesuai tebal material,
 // pintu, dan jendela. Tinggi dinding mengikuti tinggi level.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -11,7 +11,7 @@ import { DOOR_STYLES, type DoorStyle } from "@/lib/doors";
 import { CeilingHeightPicker } from "@/components/ceiling-height-picker";
 import type { CeilingHeight } from "@/lib/room-ceiling";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { WINDOW_HEIGHT_TYPES, windowHeightLabel, type WindowHeightType } from "@/lib/windows";
 import { cn } from "@/lib/utils";
 import { buildLevelDetail3d, type Detail3dInput, type Detail3dModel } from "@/lib/level-detail-3d";
@@ -28,6 +28,18 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { canPlaceManualCamera, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
+import { correctVerticalPerspective } from "@/lib/detail3d-vertical-correction";
+
+function VerticalPerspectiveCorrection({ enabled }: { enabled: boolean }) {
+  const { camera, controls } = useThree();
+  useFrame(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const orbit = controls as { target?: THREE.Vector3 } | null;
+    if (enabled && orbit?.target) correctVerticalPerspective(camera, orbit.target);
+    else camera.updateProjectionMatrix();
+  });
+  return null;
+}
 
 type R3fHandle = { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera; controls: unknown };
 function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle | null> }) {
@@ -164,9 +176,13 @@ export type LevelDetail3dBoxProps = {
   cladingSnapStep?: number;
   /** Penyimpanan kamera manual terpisah untuk setiap kotak 3D. */
   cameraStorageKey: string;
+  floorChoices?: Array<{ id: string; name: string }>;
+  hiddenFloorIds?: ReadonlySet<string>;
+  onFloorVisibilityChange?: (id: string, visible: boolean) => void;
 };
 
-export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey }: LevelDetail3dBoxProps) {
+export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey, floorChoices, hiddenFloorIds, onFloorVisibilityChange }: LevelDetail3dBoxProps) {
+  const [verticalCorrection, setVerticalCorrection] = useState(false);
   const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
@@ -439,6 +455,16 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1">
+          {floorChoices && onFloorVisibilityChange && <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label="Ceklis lantai">Lantai <Check className="ml-1 h-3.5 w-3.5" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+              <DropdownMenuLabel>Lantai ditampilkan</DropdownMenuLabel>
+              {floorChoices.map(floor => <DropdownMenuCheckboxItem key={floor.id} checked={!hiddenFloorIds?.has(floor.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => onFloorVisibilityChange(floor.id, checked)}>{floor.name}</DropdownMenuCheckboxItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>}
+          <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+            <Checkbox checked={verticalCorrection} disabled={view !== "persp" && !activeManualCamera} onCheckedChange={value => setVerticalCorrection(value === true)} aria-label="Koreksi vertikal" />Koreksi vertikal
+          </label>
           <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
             <Checkbox checked={showCeiling} onCheckedChange={(v) => setShowCeiling(v === true)} aria-label="Plafon" />Plafon
           </label>
@@ -654,6 +680,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             </Html>)}
             {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditor items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} onPreview={items => setCladingPreview(items ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : null)} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
             <OrbitControls makeDefault target={activeManualCamera ? [activeManualCamera.target.x, activeManualCamera.target.y, activeManualCamera.target.z] : [0, model.wallHeight * 0.35, 0]} enableDamping enabled={!manualCameraMode} enableRotate={!marquee && (view === "iso" || view === "persp" || !!activeManualCamera)} />
+            <VerticalPerspectiveCorrection enabled={verticalCorrection} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
         )}

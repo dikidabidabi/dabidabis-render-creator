@@ -38,4 +38,4 @@
 - Clading is level-relative in sketch.clading; shared clading-solid/prisms drive exposed union faces and shell/hollow geometry across Detail 3D, sections and exports. Preserve legacy boxes; reject invalid/self-intersecting footprints or fewer than 3 points. Segment selection is coplanar; gizmo previews are transient, commit on release, and snap 8 sketch pixels at current scale.
 - Clading copies are independent; instances share linkId, syncCladingInstances propagates shape edits (not translations) on every commit. Detail plans cut clading at 1 m via cladingPlanCut from the 3D prisms.
 - Circulation axo: worker build, pixel ratio 1, no shadows, centroid fallback on clip errors (one bad shape must not block it).
-- Manual cameras are per-box local settings; position/target gizmos use world XYZ, commit on release and suspend orbit while dragging.
+- Per-box XYZ camera gizmos commit on release and suspend orbit; vertical correction changes projection only to preserve saved cameras.
