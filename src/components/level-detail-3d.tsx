@@ -400,6 +400,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 const edgeColor = style.edges ?? style.color;
                 if (visualMode === "wireframe") return (
                   <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry}>
+                    <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
                     {m.edgesGeometry ? <lineSegments geometry={m.edgesGeometry}>
                       <lineBasicMaterial color={edgeColor} toneMapped={false} />
                     </lineSegments> : <Edges threshold={20} color={edgeColor} />}
