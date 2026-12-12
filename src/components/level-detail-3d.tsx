@@ -336,7 +336,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     raycaster.setFromCamera(ndc, handle.camera);
     const forward = handle.camera.getWorldDirection(new THREE.Vector3()).normalize();
     const center = new THREE.Vector3(0, targetY, 0);
-    const planePoint = plane === "camera" ? center.clone().addScaledVector(forward, -camDist * 0.65) : center;
+    const planePoint = plane === "camera" ? center.clone().addScaledVector(forward, -camDist * 1.25) : center;
     const targetPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, planePoint);
     const point = raycaster.ray.intersectPlane(targetPlane, new THREE.Vector3());
     return point ? { x: point.x, y: point.y, z: point.z } : null;

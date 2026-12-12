@@ -21,6 +21,12 @@ test("geser titik kamera pada X/Y/Z mempertahankan titik arah", () => {
   assert.deepEqual(moved[0]?.target, camera.target);
 });
 
+test("geser titik arah pada X/Y/Z mempertahankan posisi kamera", () => {
+  const moved = moveManualCameraPoint([camera], "cam-a", "target", { x: -0.1, y: 0.2, z: 0.3 });
+  assert.deepEqual(moved[0]?.position, camera.position);
+  assert.deepEqual(moved[0]?.target, { x: 3.9, y: 5.2, z: 6.3 });
+});
+
 test("menghapus kamera manual menghapus satu pasangan kamera dan titik arah", () => {
   assert.deepEqual(removeManualCamera([camera], "cam-a"), []);
 });
