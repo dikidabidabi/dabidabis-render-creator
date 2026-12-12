@@ -5,10 +5,10 @@ import * as THREE from "three";
 import { detail3dStyle } from "@/lib/level-detail-3d-mesh";
 import { viewAxes, type DetailView, type EditableDetailMesh, type VertexOffset } from "@/lib/detail3d-edit";
 
-export function Detail3dObjectScene({ meshes, selected, onSelect, isolated, vertexMode, vertexIds, onVertices, onMove, view, span, snapStep, marquee }: {
+export function Detail3dObjectScene({ meshes, selected, onSelect, isolated, vertexMode, vertexIds, onVertices, onMove, view, span, snapStep, marquee, wireframe }: {
   meshes: EditableDetailMesh[]; selected: string; onSelect: (id: string) => void;
   isolated: boolean; vertexMode: boolean; vertexIds: string[]; onVertices: (ids: string[]) => void;
-  onMove: (delta: VertexOffset) => void; view: DetailView; span: number; snapStep: number; marquee: boolean;
+  onMove: (delta: VertexOffset) => void; view: DetailView; span: number; snapStep: number; marquee: boolean; wireframe: boolean;
 }) {
   const { gl, controls } = useThree();
   const [colors, setColors] = useState({ selection: "", vertex: "" });
@@ -39,11 +39,17 @@ export function Detail3dObjectScene({ meshes, selected, onSelect, isolated, vert
   return <>
     {meshes.filter(m => !isolated || m.key === selected || m.key.startsWith(`${selected}:`)).map(m => {
       const style = detail3dStyle(m.kind, m.color), active = m.key === selected;
-      return <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry} castShadow={style.opacity === undefined} receiveShadow
+      const edgeColor = active && colors.selection ? colors.selection : style.edges ?? style.color;
+      return <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry} castShadow={!wireframe && style.opacity === undefined} receiveShadow={!wireframe}
         onClick={event => { if (!vertexMode && !dragging.current) { event.stopPropagation(); onSelect(m.key); } }}>
-        <meshStandardMaterial color={active && colors.selection ? colors.selection : style.color} roughness={m.kind === "glass" ? 0.1 : 0.75}
-          transparent={style.opacity !== undefined} opacity={active ? 0.85 : style.opacity ?? 1} depthWrite={style.opacity === undefined} side={THREE.DoubleSide} />
-        {style.edges && <Edges threshold={20} color={style.edges} />}
+        {wireframe ? <>
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+          <Edges threshold={20} color={edgeColor} />
+        </> : <>
+          <meshStandardMaterial color={active && colors.selection ? colors.selection : style.color} roughness={m.kind === "glass" ? 0.1 : 0.75}
+            transparent={style.opacity !== undefined} opacity={active ? 0.85 : style.opacity ?? 1} depthWrite={style.opacity === undefined} side={THREE.DoubleSide} />
+          {style.edges && <Edges threshold={20} color={style.edges} />}
+        </>}
       </mesh>;
     })}
     {vertexMode && mesh?.vertices.map(vertex => <mesh key={vertex.id} position={vertex.position} renderOrder={100}

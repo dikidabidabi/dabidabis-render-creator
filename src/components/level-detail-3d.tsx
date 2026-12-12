@@ -26,6 +26,7 @@ import { DETAIL_VIEWS, editableDetailMeshes, verticesInMarquee, type DetailView,
 import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type R3fHandle = { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera; controls: unknown };
 function R3fBridge({ handleRef }: { handleRef: React.MutableRefObject<R3fHandle | null> }) {
@@ -100,6 +101,7 @@ export type LevelDetail3dBoxProps = {
 };
 
 export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep }: LevelDetail3dBoxProps) {
+  const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
   const [isolated, setIsolated] = useState(false);
@@ -295,6 +297,10 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
           <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
             <Checkbox checked={floorColor} onCheckedChange={(v) => setFloorColor(v === true)} aria-label="Warna lantai" />Warna lantai
           </label>
+          <ToggleGroup type="single" value={visualMode} onValueChange={(value) => { if (value === "wireframe" || value === "solid") setVisualMode(value); }} variant="outline" size="sm" className="gap-0" aria-label="Visual model Detail 3D">
+            <ToggleGroupItem value="wireframe" className="h-7 px-2 text-[11px]">Wireframe</ToggleGroupItem>
+            <ToggleGroupItem value="solid" className="h-7 px-2 text-[11px]">Solid</ToggleGroupItem>
+          </ToggleGroup>
           {(onWindowTypeChange || onDoorStyleChange || onRoomCeilingChange) && (
             <Button
               type="button"
@@ -379,16 +385,26 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa.
           </div>
         ) : (
-          <Canvas key={`${viewKey}:${view === "persp" ? "p" : "o"}`} orthographic={view !== "persp"} shadows={!(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
+          <Canvas key={`${viewKey}:${view === "persp" ? "p" : "o"}`} orthographic={view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
-            <ambientLight intensity={0.55} />
-            <hemisphereLight args={["#ffffff", "#c9c2b8", 0.7]} />
-            <directionalLight position={[span * 0.8, span * 1.8, span * 1.1]} intensity={1.25} castShadow shadow-mapSize={[2048, 2048]} />
-            <directionalLight position={[-span, span, -span * 0.6]} intensity={0.45} />
-            {objectMode ? <Detail3dObjectScene meshes={objectMeshes} selected={selectedObject} onSelect={selectObject} isolated={isolated} vertexMode={vertexMode} vertexIds={vertexIds} onVertices={setVertexIds} onMove={moveVertices} view={view} span={span} snapStep={snapStep} marquee={marquee} /> : <group>
+            {visualMode === "solid" && <>
+              <ambientLight intensity={0.55} />
+              <hemisphereLight args={["#ffffff", "#c9c2b8", 0.7]} />
+              <directionalLight position={[span * 0.8, span * 1.8, span * 1.1]} intensity={1.25} castShadow shadow-mapSize={[2048, 2048]} />
+              <directionalLight position={[-span, span, -span * 0.6]} intensity={0.45} />
+            </>}
+            {objectMode ? <Detail3dObjectScene meshes={objectMeshes} selected={selectedObject} onSelect={selectObject} isolated={isolated} vertexMode={vertexMode} vertexIds={vertexIds} onVertices={setVertexIds} onMove={moveVertices} view={view} span={span} snapStep={snapStep} marquee={marquee} wireframe={visualMode === "wireframe"} /> : <group>
               {meshes.map((m) => {
                 const style = detail3dStyle(m.kind, m.color);
                 const transparent = style.opacity !== undefined;
+                const edgeColor = style.edges ?? style.color;
+                if (visualMode === "wireframe") return (
+                  <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry}>
+                    {m.edgesGeometry ? <lineSegments geometry={m.edgesGeometry}>
+                      <lineBasicMaterial color={edgeColor} toneMapped={false} />
+                    </lineSegments> : <Edges threshold={20} color={edgeColor} />}
+                  </mesh>
+                );
                 return (
                   <mesh key={`${m.key}:${m.geometry.uuid}`} geometry={m.geometry} castShadow={!transparent} receiveShadow>
                     <meshStandardMaterial
@@ -407,10 +423,10 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 );
               })}
             </group>}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.16, 0]} receiveShadow>
+            {visualMode === "solid" && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.16, 0]} receiveShadow>
               <planeGeometry args={[span * 4, span * 4]} />
               <shadowMaterial opacity={0.18} />
-            </mesh>
+            </mesh>}
             {editing && editableWindows.map((window) => (
               <Html
                 key={window.id}
