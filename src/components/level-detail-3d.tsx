@@ -1,6 +1,6 @@
 // Kotak "Detail 3D" untuk satu level: lantai, dinding sesuai tebal material,
 // pintu, dan jendela. Tinggi dinding mengikuti tinggi level.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -302,6 +302,15 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     setView("persp");
     setViewKey((key) => key + 1);
   };
+  const selectManualCameraPoint = (cameraId: string, point: ManualCameraPoint) => {
+    setActiveManualCameraId(null);
+    setManualCameraMode(false);
+    setManualCameraDraft(null);
+    setSelectedManualPoint({ cameraId, point });
+    setManualMoveOffset({ x: "0", y: "0", z: "0" });
+    setView("iso");
+    setViewKey((key) => key + 1);
+  };
   const deleteManualCamera = (id: string) => {
     setManualCameras((cameras) => removeManualCamera(cameras, id));
     setSelectedManualPoint((selected) => selected?.cameraId === id ? null : selected);
@@ -437,6 +446,12 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
                 {manualCameras.map((camera) => <DropdownMenuItem key={`view:${camera.id}`} onSelect={() => selectManualCamera(camera.id)}>
                   <Check className={cn("mr-2 h-3.5 w-3.5", activeManualCameraId === camera.id ? "opacity-100" : "opacity-0")} />{camera.name}
                 </DropdownMenuItem>)}
+                <DropdownMenuSeparator />
+                {manualCameras.map((camera) => <Fragment key={`points:${camera.id}`}>
+                  <DropdownMenuLabel className="text-[10px] text-muted-foreground">Pilih titik · {camera.name}</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => selectManualCameraPoint(camera.id, "camera")}><Camera className="mr-2 h-3.5 w-3.5" />Titik kamera — {camera.name}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => selectManualCameraPoint(camera.id, "target")}><Target className="mr-2 h-3.5 w-3.5" />Titik arah — {camera.name}</DropdownMenuItem>
+                </Fragment>)}
                 <DropdownMenuSeparator />
                 {manualCameras.map((camera) => <DropdownMenuItem key={`remove:${camera.id}`} onSelect={() => deleteManualCamera(camera.id)}>
                   <Trash2 className="mr-2 h-3.5 w-3.5" />Hapus {camera.name}
