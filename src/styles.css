@@ -94,6 +94,7 @@
   --architectural-style-mono: #9a9a9a;
   --architectural-style-lightorange: #bd5b28;
   --architectural-style-monobiru: #3f718c;
+  --architectural-style-monohitam: #000000;
 
   --architectural-caption-surface: rgba(255,255,255,0.92);
   --architectural-caption-ink: #283b3a;
@@ -401,6 +402,28 @@
 [data-architectural-style="monobiru"] [data-detail-secondary-notation] [fill="#0a0a0a"],
 [data-architectural-style="monobiru"] [data-detail-secondary-notation] text { fill: #4a4a4a; stroke: none; }
 
+/* Mono Hitam: sifat Mono Biru dengan dinding hitam. */
+[data-architectural-style="monohitam"] {
+  --architectural-door-ink: #4a4a4a;
+  --architectural-grid-ink: #4a4a4a;
+  --architectural-wall-light: #000000;
+  --architectural-wall-mid: #000000;
+  --architectural-wall-deep: #000000;
+  --architectural-background-gradient: #ffffff;
+  /* Gradien lantai mono hitam: sudut kiri atas putih, menurun ke biru muda di kanan bawah. */
+  --architectural-floor-light: #ffffff;
+  --architectural-floor-deep: #e3f0f6;
+  --architectural-furniture: #f7f7f7;
+  --architectural-ink: #4a4a4a;
+  --architectural-edge: #4a4a4a;
+  --architectural-line: #4a4a4a;
+  --architectural-caption-surface: #ffffff;
+  --architectural-caption-ink: #4a4a4a;
+}
+[data-architectural-style="monohitam"] [data-detail-secondary-notation] [stroke]:not([stroke="none"]) { stroke: #4a4a4a; }
+[data-architectural-style="monohitam"] [data-detail-secondary-notation] [fill="#0a0a0a"],
+[data-architectural-style="monohitam"] [data-detail-secondary-notation] text { fill: #4a4a4a; stroke: none; }
+
 .architectural-swatch {
   width: 10px;
   height: 10px;
@@ -415,6 +438,7 @@
 .architectural-swatch-mono { background: var(--architectural-style-mono); }
 .architectural-swatch-lightorange { background: var(--architectural-style-lightorange); }
 .architectural-swatch-monobiru { background: var(--architectural-style-monobiru); }
+.architectural-swatch-monohitam { background: var(--architectural-style-monohitam); }
 
 
 .schedule-page { letter-spacing: 0; }

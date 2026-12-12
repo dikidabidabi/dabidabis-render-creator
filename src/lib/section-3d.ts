@@ -29,7 +29,7 @@ const TYPICAL_FLOOR_H = 3;
 const TOP_FLOOR_H = 4;
 const FAR = 10000;
 
-export type ArchitecturalStyleId = "tosca" | "brown" | "blue" | "bata" | "mono" | "lightorange" | "monobiru";
+export type ArchitecturalStyleId = "tosca" | "brown" | "blue" | "bata" | "mono" | "lightorange" | "monobiru" | "monohitam";
 
 /** Warna 3D per style detail arsitektural (selaras dengan variabel CSS slide Denah/Detail). */
 export const SECTION3D_PALETTE: Record<ArchitecturalStyleId, { floor: string; wall: string; structure: string; cut: string; edge: string; shadow: string }> = {
@@ -40,6 +40,7 @@ export const SECTION3D_PALETTE: Record<ArchitecturalStyleId, { floor: string; wa
   mono: { floor: "#efefef", wall: "#fafafa", structure: "#e4e4e4", cut: "#4a4a4a", edge: "#4a4a4a", shadow: "#4a4a4a" },
   lightorange: { floor: "#efefef", wall: "#fafafa", structure: "#e4e4e4", cut: "#bd5b28", edge: "#4a4a4a", shadow: "#4a4a4a" },
   monobiru: { floor: "#e3f0f6", wall: "#fafcfd", structure: "#dfe8ed", cut: "#3f718c", edge: "#4a4a4a", shadow: "#3f718c" },
+  monohitam: { floor: "#e3f0f6", wall: "#fafcfd", structure: "#dfe8ed", cut: "#000000", edge: "#4a4a4a", shadow: "#3f718c" },
 };
 
 /** Style yang paling banyak dipilih kotak detail bermode Arsitektural; seri → yang muncul lebih dulu; tanpa detail → Tosca. */
