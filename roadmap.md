@@ -60,6 +60,6 @@
 - [x] Kolom struktur dimulai dari permukaan atas slab dan mencapai tumpuan slab/kolom di atasnya, atau FFL tanpa keduanya; Model 3D, Detail 3D, dan potongan tersinkron; 448 tes lulus.
 - [x] Kotak Detail 3D dan Detail 3D full: Wireframe sebagai bawaan, pilihan Solid, slide Presentasi Detail 3D tetap Solid; alur kedua kotak diverifikasi.
 
-- [ ] Kotak Detail 3D dan Detail 3D full: buat kamera manual melalui klik-tarik pada enam view ortogonal, dan simpan daftar kamera per kotak.
-- [ ] Kamera manual: tampilkan dua titik, pilih titik untuk geser X/Y/Z, gunakan kamera sebagai view, serta hapus pasangan kamera dan titik arah.
-- [ ] Uji aturan kamera manual dan alur kedua kotak pada layar.
+- [x] Kotak Detail 3D dan Detail 3D full: buat kamera manual melalui klik-tarik pada enam view ortogonal, dan simpan daftar kamera per kotak.
+- [x] Kamera manual: tampilkan dua titik, pilih titik langsung atau dari daftar untuk geser X/Y/Z, gunakan kamera sebagai view, serta hapus pasangan kamera dan titik arah.
+- [x] Uji kedua kotak dengan akun uji: klik-tarik, pilih/edit titik, simpan terpisah, dan hapus; 9 tes lulus. Uji memakai pointer mouse, bukan stylus fisik.
