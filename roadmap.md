@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Jendela Floor to Ceiling Segmented dan Window Wall Segmented di alat Sketsa dan dropdown Detail 3D; kusen horizontal pada puncak pintu, uji geometri dan penyimpanan melalui layar.
+
 - [x] Ceklis setiap lantai fisik pada Detail 3D full, semua aktif secara bawaan, tanpa mengubah elevasi lantai lain; semua/sebagian/tanpa lantai diuji di layar.
 - [x] Koreksi vertikal perspektif/kamera manual pada kedua kotak; 16 tes lulus, akun uji dan kotak pada layar ponsel diperiksa tanpa kesalahan halaman.
 

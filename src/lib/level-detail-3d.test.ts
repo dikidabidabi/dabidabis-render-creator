@@ -104,6 +104,26 @@ const windowModel = (heightType?: "full" | "standard" | "wall") => buildLevelDet
   windows: [{ id: "w", a: { x: 100, y: 0 }, b: { x: 250, y: 0 }, nx: 0, ny: 1, leaves: 2, widthCm: 150, ...(heightType ? { heightType } : {}) }],
 }));
 
+for (const [heightType, head] of [["floor-to-ceiling-segmented", 2.8], ["wall-segmented", 3.45]] as const) {
+  test(`${heightType}: tambahan kusen horizontal mencapai puncak pintu 2,4 m`, () => {
+    const input = base({ windows: [{ id: "segmented", a: { x: 100, y: 0 }, b: { x: 250, y: 0 }, nx: 0, ny: 1, leaves: 2, widthCm: 150, heightType }] });
+    const model = buildLevelDetail3d(input);
+    assert.equal(model.windows[0]?.type, heightType);
+    assert.equal(model.windows[0]?.head, head);
+    const rail = model.prisms.filter(p => p.kind === "frame" && p.top === 2.4 && Math.abs(p.bottom - 2.35) < 1e-8);
+    assert.equal(rail.length, 1);
+    assert.equal(Math.min(...(rail[0]?.outer ?? []).map(p => p.x)), 1);
+    assert.equal(Math.max(...(rail[0]?.outer ?? []).map(p => p.x)), 2.5);
+    const original = buildLevelDetail3d({ ...input, windows: input.windows.map(w => ({ ...w, heightType: heightType === "wall-segmented" ? "wall" : "floor-to-ceiling" })) });
+    assert.equal(model.prisms.length, original.prisms.length + 1);
+  });
+  test(`${heightType}: tidak menambahkan kusen di luar bukaan yang lebih rendah dari pintu`, () => {
+    const model = buildLevelDetail3d(base({ wallHeight: 2, windows: [{ id: "low", a: { x: 100, y: 0 }, b: { x: 250, y: 0 }, nx: 0, ny: 1, leaves: 1, widthCm: 150, heightType }] }));
+    assert.ok(model.prisms.every(p => p.top <= 1.95));
+    assert.equal(model.prisms.filter(p => p.kind === "frame" && p.top === model.doorHeight).length, 0);
+  });
+}
+
 test("jendela standar (bawaan): ambang 0,8 m, puncak 2,4 m, bata di bawah dan di atas", () => {
   const model = windowModel();
   const walls = model.prisms.filter((p) => p.kind === "wall");

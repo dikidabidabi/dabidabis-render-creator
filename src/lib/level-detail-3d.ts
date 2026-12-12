@@ -453,6 +453,9 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     for (const frame of windowFramePolygons(window, ppm, wallCandidates)) push("frame", [[frame]], sill, head);
     push("frame", [[geometry.footprint]], sill, sill + 0.05);
     push("frame", [[geometry.footprint]], head - 0.05, head);
+    if ((window.heightType === "floor-to-ceiling-segmented" || window.heightType === "wall-segmented") && doorHeight > sill + 0.05 && doorHeight < head - 0.05) {
+      push("frame", [[geometry.footprint]], doorHeight - 0.05, doorHeight);
+    }
     windowMarks.push({
       id: window.id,
       type: windowHeightType(window.heightType),

@@ -65,3 +65,10 @@ test("rentang tinggi tiap tipe jendela pada dinding 3,5 m", () => {
   assert.deepEqual(windowVerticalRange("full", 3.5, 2.4), { sill: 0, head: 2.4 });
   assert.deepEqual(windowVerticalRange("wall", 3.5, 2.4), { sill: 0, head: 3.5 });
 });
+
+for (const [type, head] of [["floor-to-ceiling-segmented", 2.8], ["wall-segmented", 3.5]] as const) {
+  test(`${type} tersimpan dan mempertahankan rentang tipe asal`, () => {
+    assert.equal(normalizeWindow({ id: "w", a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, heightType: type })?.heightType, type);
+    assert.deepEqual(windowVerticalRange(type, 3.5, 2.4, 2.8), { sill: 0, head });
+  });
+}
