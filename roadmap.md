@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Gizmo kamera manual di Detail 3D dan Detail 3D full: klik-tarik X/Y/Z, simpan saat dilepas, periksa kedua kotak.
+- [x] Gizmo kamera manual di Detail 3D dan Detail 3D full: klik-tarik X/Y/Z tersimpan saat dilepas; enam tarikan pada kedua kotak diperiksa dengan akun uji, 12 tes lulus; stylus fisik belum diuji.
 
 - [x] Alat Lantai: slider slab 130–400 mm per level (bawaan 150 mm), puncak struktur −50 mm dan finishing ruang 50 mm; model, potongan dan balok disinkronkan; 74 tes serta penyimpanan/perpindahan level di layar lulus.
 
