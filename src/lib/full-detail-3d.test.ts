@@ -16,6 +16,11 @@ test("semua lantai termasuk salinan tipikal tampil secara bawaan", () => {
   assert.deepEqual(detail3dFloorChoices(sketch.levels).map(floor => floor.id), ["a:0", "a:1", "b:0"]);
   assert.deepEqual(buildFullDetail3d(sketch, 20).prisms.filter(p => p.kind === "floor").map(p => p.top), [0, 3, 7]);
 });
+test("acuan kamera mengikuti muka lantai full termasuk MDPL dan tinggi tipikal khusus", () => {
+  const custom = { ...sketch, levels: [{ ...sketch.levels[0]!, typicalHeight: 4.5 }, sketch.levels[1]!] };
+  assert.deepEqual(detail3dFloorChoices(custom.levels).map(floor => floor.elevationM), [0, 4.5, 8.5]);
+  assert.deepEqual(detail3dFloorChoices(custom.levels).map(floor => floor.elevationM), buildFullDetail3d(custom, 20).prisms.filter(p => p.kind === "floor").map(p => p.top));
+});
 test("lantai tanpa ceklis tidak tampil dan elevasi lantai lain tidak bergeser", () => {
   const model = buildFullDetail3d(sketch, 20, { hiddenFloorIds: new Set(["a:0"]) });
   assert.deepEqual(model.prisms.filter(p => p.kind === "floor").map(p => p.top), [3, 7]);

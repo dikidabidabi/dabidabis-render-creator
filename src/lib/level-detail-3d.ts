@@ -725,10 +725,16 @@ export function roomLabelPoint(ring: Ring): P {
  * Detail 3D full: semua level (termasuk salinan tipikal) ditumpuk pada
  * elevasi sebenarnya menjadi satu bangunan utuh. Elevasi relatif ke level terendah.
  */
-export function detail3dFloorChoices(levels: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number }>) {
-  return [...levels].sort((a, b) => a.mdpl - b.mdpl).flatMap(level => {
+export function detail3dFloorChoices(levels: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number; typicalHeight?: number }>) {
+  const sorted = [...levels].sort((a, b) => a.mdpl - b.mdpl);
+  const base0 = Number(sorted[0]?.mdpl) || 0;
+  let shift = 0;
+  return sorted.flatMap(level => {
     const copies = Math.max(1, Math.round(Number(level.typicalCount) || 1));
-    return Array.from({ length: copies }, (_, copy) => ({ id: `${level.id}:${copy}`, name: copies > 1 ? `${level.name ?? level.id} · ${copy + 1}` : level.name ?? level.id }));
+    const height = Number(level.typicalHeight) > 0 ? Number(level.typicalHeight) : TYPICAL_FLOOR_H;
+    const base = (Number(level.mdpl) || 0) + shift - base0;
+    shift += (copies - 1) * height;
+    return Array.from({ length: copies }, (_, copy) => ({ id: `${level.id}:${copy}`, name: copies > 1 ? `${level.name ?? level.id} · ${copy + 1}` : level.name ?? level.id, elevationM: base + copy * height }));
   });
 }
 

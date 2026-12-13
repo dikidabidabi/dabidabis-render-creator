@@ -15,6 +15,11 @@ export function canPlaceManualCamera(view: DetailView): boolean {
   return PLACEMENT_VIEWS.includes(view);
 }
 
+/** Three.js uses Y for height; the architectural vertical axis is Z. */
+export function manualCameraPlacementPoint(point: ManualCameraVector, floorElevationM: number): ManualCameraVector {
+  return { ...point, y: floorElevationM + 1.7 };
+}
+
 export function moveManualCameraPoint(
   cameras: ManualCamera[],
   cameraId: string,

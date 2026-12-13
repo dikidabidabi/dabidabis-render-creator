@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Kamera manual baru: kedua titik 1,7 m di atas lantai Detail 3D; pilihan lantai acuan pada Full, uji tarikan dan lantai tipikal.
+
 - [x] Jendela Floor to Ceiling Segmented dan Window Wall Segmented di alat Sketsa dan dropdown Detail 3D; kusen horizontal pada puncak pintu, 79 tes lulus; kedua pilihan dan penyimpanan setelah muat ulang diperiksa melalui akun uji tanpa kesalahan halaman.
 
 - [x] Ceklis setiap lantai fisik pada Detail 3D full, semua aktif secara bawaan, tanpa mengubah elevasi lantai lain; semua/sebagian/tanpa lantai diuji di layar.

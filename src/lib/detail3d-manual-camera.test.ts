@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canPlaceManualCamera, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera } from "./detail3d-manual-camera";
+import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera } from "./detail3d-manual-camera";
 
 const camera: ManualCamera = {
   id: "cam-a",
@@ -8,6 +8,16 @@ const camera: ManualCamera = {
   position: { x: 1, y: 2, z: 3 },
   target: { x: 4, y: 5, z: 6 },
 };
+
+test("kedua titik kamera baru berada 1,7 m dari lantai lokal tanpa mengubah posisi denah", () => {
+  assert.deepEqual(manualCameraPlacementPoint(camera.position, 0), { x: 1, y: 1.7, z: 3 });
+  assert.deepEqual(manualCameraPlacementPoint(camera.target, 0), { x: 4, y: 1.7, z: 6 });
+});
+
+test("kedua titik kamera full berada 1,7 m di atas lantai yang dikerjakan", () => {
+  assert.deepEqual(manualCameraPlacementPoint(camera.position, 7), { x: 1, y: 8.7, z: 3 });
+  assert.deepEqual(manualCameraPlacementPoint(camera.target, 7), { x: 4, y: 8.7, z: 6 });
+});
 
 test("kamera manual dapat dibuat dari enam arah ortogonal, bukan perspektif atau aksonometri", () => {
   for (const view of ["top", "bottom", "south", "north", "west", "east"] as const) assert.equal(canPlaceManualCamera(view), true);

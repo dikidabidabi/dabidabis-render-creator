@@ -27,7 +27,7 @@ import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { canPlaceManualCamera, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
+import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
 import { correctVerticalPerspective } from "@/lib/detail3d-vertical-correction";
 
 function VerticalPerspectiveCorrection({ enabled }: { enabled: boolean }) {
@@ -176,7 +176,7 @@ export type LevelDetail3dBoxProps = {
   cladingSnapStep?: number;
   /** Penyimpanan kamera manual terpisah untuk setiap kotak 3D. */
   cameraStorageKey: string;
-  floorChoices?: Array<{ id: string; name: string }>;
+  floorChoices?: Array<{ id: string; name: string; elevationM: number }>;
   hiddenFloorIds?: ReadonlySet<string>;
   onFloorVisibilityChange?: (id: string, visible: boolean) => void;
 };
@@ -198,6 +198,9 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [selectedManualPoint, setSelectedManualPoint] = useState<{ cameraId: string; point: ManualCameraPoint } | null>(null);
   const [manualMoveOffset, setManualMoveOffset] = useState({ x: "0", y: "0", z: "0" });
   const [manualCameraMode, setManualCameraMode] = useState(false);
+  const [manualFloorId, setManualFloorId] = useState("");
+  const manualFloor = floorChoices?.find(floor => floor.id === manualFloorId) ?? floorChoices?.[0];
+  const manualFloorElevationM = manualFloor?.elevationM ?? 0;
   const [manualCameraDraft, setManualCameraDraft] = useState<{ position: ManualCameraVector; target: ManualCameraVector } | null>(null);
   const manualGesture = useRef<ManualCameraGesture | null>(null);
   const cameraStageRef = useRef<HTMLDivElement | null>(null);
@@ -390,7 +393,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     const planePoint = plane === "camera" ? center.clone().addScaledVector(forward, -camDist * 1.25) : center;
     const targetPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, planePoint);
     const point = raycaster.ray.intersectPlane(targetPlane, new THREE.Vector3());
-    return point ? { x: point.x, y: point.y, z: point.z } : null;
+    return point ? manualCameraPlacementPoint({ x: point.x, y: point.y, z: point.z }, manualFloorElevationM) : null;
   };
   const capture = (targetW?: number): string | null => {
     const h = r3f.current;
@@ -498,6 +501,13 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             aria-expanded={showEditList}
             title="Tampilkan atau sembunyikan daftar item edit"
           ><List className="mr-1 h-3.5 w-3.5" />Edit list item</Button>}
+          {floorChoices && <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            Lantai kamera
+            <select aria-label="Lantai kamera manual" className="h-7 max-w-40 rounded-md border border-input bg-background px-1 text-xs text-foreground"
+              value={manualFloor?.id ?? ""} onChange={event => setManualFloorId(event.target.value)}>
+              {floorChoices.map(floor => <option key={floor.id} value={floor.id}>{floor.name}</option>)}
+            </select>
+          </label>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={meshes.length === 0} aria-label="Kamera" title="Kamera (arah pandang)">
@@ -703,7 +713,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             event.currentTarget.setPointerCapture(event.pointerId);
             const position = pointFromScreen(event.clientX, event.clientY, "camera");
             if (!position) return;
-            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? { x: 0, y: targetY, z: 0 };
+            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? manualCameraPlacementPoint({ x: 0, y: targetY, z: 0 }, manualFloorElevationM);
             manualGesture.current = { pointerId: event.pointerId, position };
             setManualCameraDraft({ position, target });
           }}
@@ -716,7 +726,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
           onPointerUp={(event) => {
             const gesture = manualGesture.current;
             if (!gesture || gesture.pointerId !== event.pointerId) return;
-            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? { x: 0, y: targetY, z: 0 };
+            const target = pointFromScreen(event.clientX, event.clientY, "target") ?? manualCameraPlacementPoint({ x: 0, y: targetY, z: 0 }, manualFloorElevationM);
             manualGesture.current = null;
             setManualCameraDraft(null);
             let number = 1;
