@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Target } from "lucide-react";
+import { AppWindow, DoorOpen, Box, Camera, Check, Download, Image as ImageIcon, Maximize2, Minimize2, Pencil, List, RotateCcw, Trash2, Video, MousePointer2, Focus, Scan, Move3d, Target } from "lucide-react";
 import { DoorStylePicker } from "@/components/door-style-picker";
 import { DOOR_STYLES, type DoorStyle } from "@/lib/doors";
 import { CeilingHeightPicker } from "@/components/ceiling-height-picker";
@@ -247,6 +247,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [fullscreen, setFullscreen] = useState(false);
   const [viewKey, setViewKey] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [showEditList, setShowEditList] = useState(false);
   const editableWindows = onWindowTypeChange ? model.windows.filter((window) => window.id) : [];
   const editableDoors = onDoorStyleChange ? model.doors.filter(door => door.id) : [];
   const b = rawModel.bounds;
@@ -481,13 +482,22 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               size="sm"
               variant={editing ? "default" : "ghost"}
               className="h-7 px-2 text-xs"
-              onClick={() => setEditing((value) => !value)}
+              onClick={() => { setEditing((value) => !value); setShowEditList(false); }}
               aria-pressed={editing}
               title="Edit pintu, jendela dan plafon"
             >
               <Pencil className="mr-1 h-3.5 w-3.5" />Edit
             </Button>
           )}
+          {editing && <Button
+            type="button"
+            size="sm"
+            variant={showEditList ? "secondary" : "ghost"}
+            className="h-7 px-2 text-xs"
+            onClick={() => setShowEditList((value) => !value)}
+            aria-expanded={showEditList}
+            title="Tampilkan atau sembunyikan daftar item edit"
+          ><List className="mr-1 h-3.5 w-3.5" />Edit list item</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={meshes.length === 0} aria-label="Kamera" title="Kamera (arah pandang)">
@@ -582,10 +592,10 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
         </>}
         <span className="ml-auto text-xs text-muted-foreground">{activeManualCamera?.name ?? DETAIL_VIEWS.find((preset) => preset.value === view)?.label}</span>
       </div>
-      {editing && onRoomCeilingChange && <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">
+      {editing && showEditList && onRoomCeilingChange && <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">
         {model.rooms.map(room => <div key={room.id} className="flex min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs" title={room.name}>{room.name}</span><div className="w-36 shrink-0"><CeilingHeightPicker value={room.ceilingHeightM} label={`Tinggi plafon ${room.name}`} onChange={height => onRoomCeilingChange(room.id, height)} /></div></div>)}
       </div>}
-      {editing && onDoorStyleChange && editableDoors.length > 0 && <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">{editableDoors.map((door, index) => <div key={door.id} className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs">Pintu {index + 1}</span><div className="min-w-0 flex-1"><DoorStylePicker value={door.style} label={`Tipe pintu ${index + 1}`} onChange={style => onDoorStyleChange(door.id, style)} /></div></div>)}</div>}
+      {editing && showEditList && onDoorStyleChange && editableDoors.length > 0 && <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto border-b border-border px-3 py-2 sm:grid-cols-2">{editableDoors.map((door, index) => <div key={door.id} className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs">Pintu {index + 1}</span><div className="min-w-0 flex-1"><DoorStylePicker value={door.style} label={`Tipe pintu ${index + 1}`} onChange={style => onDoorStyleChange(door.id, style)} /></div></div>)}</div>}
       {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditPanel items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} ppm={cladingPpm} snapStep={snapStep} />}
       <div ref={cameraStageRef} className={cn("relative bg-muted/30", fullscreen ? "min-h-0 flex-1" : "h-[420px]")}>
         {model.prisms.length === 0 ? (
