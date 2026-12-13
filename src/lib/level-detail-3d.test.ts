@@ -117,10 +117,10 @@ for (const [heightType, head] of [["floor-to-ceiling-segmented", 2.8], ["wall-se
     const original = buildLevelDetail3d({ ...input, windows: input.windows.map(w => ({ ...w, heightType: heightType === "wall-segmented" ? "wall" : "floor-to-ceiling" })) });
     assert.equal(model.prisms.length, original.prisms.length + 1);
   });
-  test(`${heightType}: tidak menambahkan kusen di luar bukaan yang lebih rendah dari pintu`, () => {
+  test(`${heightType}: seluruh kusen tetap di dalam batas lantai rendah 2 m`, () => {
     const model = buildLevelDetail3d(base({ wallHeight: 2, windows: [{ id: "low", a: { x: 100, y: 0 }, b: { x: 250, y: 0 }, nx: 0, ny: 1, leaves: 1, widthCm: 150, heightType }] }));
     assert.ok(model.prisms.every(p => p.top <= 1.95));
-    assert.equal(model.prisms.filter(p => p.kind === "frame" && p.top === model.doorHeight).length, 0);
+    assert.ok(model.prisms.filter(p => p.kind === "frame").every(p => p.bottom >= 0 && p.top <= (model.windows[0]?.head ?? 0)));
   });
 }
 
