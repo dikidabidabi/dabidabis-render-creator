@@ -176,12 +176,14 @@ export type LevelDetail3dBoxProps = {
   cladingSnapStep?: number;
   /** Penyimpanan kamera manual terpisah untuk setiap kotak 3D. */
   cameraStorageKey: string;
-  floorChoices?: Array<{ id: string; name: string; elevationM: number }>;
+  floorChoices?: Array<{ id: string; name: string }>;
+  /** Muka lantai acuan kamera manual baru (m, sumbu tinggi model). */
+  manualCameraFloorElevationM?: number;
   hiddenFloorIds?: ReadonlySet<string>;
   onFloorVisibilityChange?: (id: string, visible: boolean) => void;
 };
 
-export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey, floorChoices, hiddenFloorIds, onFloorVisibilityChange }: LevelDetail3dBoxProps) {
+export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey, manualCameraFloorElevationM: manualFloorElevationM = 0, floorChoices, hiddenFloorIds, onFloorVisibilityChange }: LevelDetail3dBoxProps) {
   const [verticalCorrection, setVerticalCorrection] = useState(false);
   const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
@@ -198,9 +200,6 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [selectedManualPoint, setSelectedManualPoint] = useState<{ cameraId: string; point: ManualCameraPoint } | null>(null);
   const [manualMoveOffset, setManualMoveOffset] = useState({ x: "0", y: "0", z: "0" });
   const [manualCameraMode, setManualCameraMode] = useState(false);
-  const [manualFloorId, setManualFloorId] = useState("");
-  const manualFloor = floorChoices?.find(floor => floor.id === manualFloorId) ?? floorChoices?.[0];
-  const manualFloorElevationM = manualFloor?.elevationM ?? 0;
   const [manualCameraDraft, setManualCameraDraft] = useState<{ position: ManualCameraVector; target: ManualCameraVector } | null>(null);
   const manualGesture = useRef<ManualCameraGesture | null>(null);
   const cameraStageRef = useRef<HTMLDivElement | null>(null);
@@ -501,13 +500,6 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             aria-expanded={showEditList}
             title="Tampilkan atau sembunyikan daftar item edit"
           ><List className="mr-1 h-3.5 w-3.5" />Edit list item</Button>}
-          {floorChoices && <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            Lantai kamera
-            <select aria-label="Lantai kamera manual" className="h-7 max-w-40 rounded-md border border-input bg-background px-1 text-xs text-foreground"
-              value={manualFloor?.id ?? ""} onChange={event => setManualFloorId(event.target.value)}>
-              {floorChoices.map(floor => <option key={floor.id} value={floor.id}>{floor.name}</option>)}
-            </select>
-          </label>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={meshes.length === 0} aria-label="Kamera" title="Kamera (arah pandang)">

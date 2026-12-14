@@ -738,6 +738,17 @@ export function detail3dFloorChoices(levels: Array<{ id: string; name?: string; 
   });
 }
 
+/** Lantai acuan kamera Full: level berisi ruang "Lahan", lalu "Lantai Dasar", MDPL 0, atau level terbawah. */
+export function fullDetail3dCameraFloorElevation(levels: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number; typicalHeight?: number }>, layers: Array<{ name?: string; levelId?: string }> = []): number {
+  const sorted = [...levels].sort((a, b) => a.mdpl - b.mdpl);
+  const lahanLevelIds = new Set(layers.filter(layer => (layer.name ?? "").trim().toLowerCase().startsWith("lahan")).map(layer => layer.levelId));
+  const level = sorted.find(lv => lahanLevelIds.has(lv.id) || (lv.name ?? "").trim().toLowerCase().includes("lahan"))
+    ?? sorted.find(lv => (lv.name ?? "").trim().toLowerCase() === "lantai dasar")
+    ?? sorted.find(lv => Math.abs(Number(lv.mdpl) || 0) <= 0.0001)
+    ?? sorted[0];
+  return detail3dFloorChoices(sorted).find(floor => floor.id === `${level?.id}:0`)?.elevationM ?? 0;
+}
+
 export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number, opts: { hiddenFloorIds?: ReadonlySet<string>; extra?: (input: Detail3dInput, model: Detail3dModel) => Detail3dPrism[] } = {}): Detail3dModel {
   const levels = [...(sketch.levels ?? [])].map((lv) => ({ ...lv, mdpl: Number(lv.mdpl) || 0 })).sort((a, b) => a.mdpl - b.mdpl);
   const prisms: Detail3dPrism[] = [];

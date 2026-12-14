@@ -138,7 +138,7 @@ import { buildRoofMeshPositions, type Roof } from "@/lib/roofs";
 import { LevelDetail3dBox } from "@/components/level-detail-3d";
 import { detail3dCeilings } from "@/lib/detail3d-ceiling";
 import { clipPrismsToSection, section3dFrame, sectionCoords } from "@/lib/section-3d";
-import { buildFullDetail3d, detail3dFloorChoices, detail3dColumnTopAt, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
+import { buildFullDetail3d, detail3dFloorChoices, fullDetail3dCameraFloorElevation, detail3dColumnTopAt, detail3dInputForSketch, type Detail3dLine } from "@/lib/level-detail-3d";
 import type { EdgeMaterial } from "@/lib/edge-segments";
 import { mergeClading, type Clading } from "@/lib/clading";
 import { syncCladingInstances } from "@/lib/clading-ops";
@@ -2230,6 +2230,7 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
         hiddenFloorIds={hiddenFloorIds}
         onFloorVisibilityChange={(id, visible) => setHiddenFloorIds(previous => { const next = new Set(previous); if (visible) next.delete(id); else next.add(id); return next; })}
         cameraStorageKey={`dabidabis_manual_cameras_${sketch.id}_full`}
+        manualCameraFloorElevationM={fullDetail3dCameraFloorElevation(sketch.levels ?? [], sketch.layers ?? [])}
         showCeiling={showCeiling}
         onShowCeilingChange={setShowCeiling}
         onWindowTypeChange={(windowId, heightType) => onChange({

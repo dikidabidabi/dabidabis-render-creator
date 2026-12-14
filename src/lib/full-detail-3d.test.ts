@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildFullDetail3d, detail3dFloorChoices } from "./level-detail-3d";
+import { buildFullDetail3d, detail3dFloorChoices, fullDetail3dCameraFloorElevation } from "./level-detail-3d";
 
 const room = (levelId: string) => ({ id: `r-${levelId}`, name: "Kantor", levelId, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], color: "#ccc" });
 
@@ -34,4 +34,10 @@ test("semua lantai boleh dinonaktifkan dan diaktifkan kembali", () => {
   assert.equal(buildFullDetail3d(sketch, 20, { hiddenFloorIds }).prisms.length, 0);
   hiddenFloorIds.delete("b:0");
   assert.deepEqual(buildFullDetail3d(sketch, 20, { hiddenFloorIds }).prisms.filter(p => p.kind === "floor").map(p => p.top), [7]);
+});
+test("kamera Full memakai lantai berisi Lahan, lalu Lantai Dasar", () => {
+  const levels = [{ id: "b", name: "Basemen", mdpl: -3 }, { id: "d", name: "Lantai Dasar", mdpl: 0 }, { id: "s", name: "Level Site", mdpl: 1.2 }, { id: "u", name: "Lantai 2", mdpl: 4 }];
+  assert.equal(fullDetail3dCameraFloorElevation(levels, [{ name: "Lahan", levelId: "s" }]), 4.2);
+  assert.equal(fullDetail3dCameraFloorElevation(levels, []), 3);
+  assert.equal(fullDetail3dCameraFloorElevation([{ id: "x", name: "Basemen", mdpl: -3 }, { id: "l", name: "Lahan Parkir", mdpl: -1 }]), 2);
 });
