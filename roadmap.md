@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Kamera manual baru: kedua titik 1,7 m di atas lantai Detail 3D; pada Full acuannya lantai berisi Lahan atau Lantai Dasar; uji tarikan.
+- [x] Kamera manual baru: kedua titik 1,7 m di atas lantai Detail 3D; Full memakai Lahan/Lantai Dasar. Tarikan Atas/Depan kedua kotak diperiksa, 20 tes lulus; stylus fisik belum diuji.
 
 - [x] Jendela Floor to Ceiling Segmented dan Window Wall Segmented di alat Sketsa dan dropdown Detail 3D; kusen horizontal pada puncak pintu, 79 tes lulus; kedua pilihan dan penyimpanan setelah muat ulang diperiksa melalui akun uji tanpa kesalahan halaman.
 
