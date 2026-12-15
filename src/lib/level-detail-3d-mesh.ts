@@ -103,7 +103,7 @@ const SEAM_FREE_KINDS = new Set<Detail3dKind>(["wall", "concrete", "concept", "p
 export function detail3dMergedMeshes(prisms: Detail3dPrism[], cx: number, cy: number): Detail3dMesh[] {
   const buckets = new Map<string, { kind: Detail3dKind; color?: string; geos: THREE.BufferGeometry[]; prisms: Detail3dPrism[] }>();
   for (const prism of prisms) {
-    const key = prism.kind === "floor" ? `floor:${prism.color ?? ""}` : prism.kind;
+    const key = prism.color ? `${prism.kind}:${prism.color}` : prism.kind;
     const geo = detail3dPrismGeometry(prism, cx, cy);
     if (!geo) continue;
     const bucket = buckets.get(key) ?? { kind: prism.kind, ...(prism.color ? { color: prism.color } : {}), geos: [], prisms: [] };

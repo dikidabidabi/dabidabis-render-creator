@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { boxOutline, editCladingPoint, moveClading, type Clading } from "@/lib/clading";
+import { boxOutline, DEFAULT_CLADING_COLOR, editCladingPoint, moveClading, normalizeCladingColor, type Clading } from "@/lib/clading";
 import { Object3dMaterialPicker } from "@/components/object3d-material-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cladingFaces, extrudeCladingFaces, snapCladingDistance } from "@/lib/clading";
@@ -45,7 +45,7 @@ export function CladingTool({
   onPaste,
   pasteLabel,
   ppm,
-  objectMode = false, material = "beton", onMaterial, onClosePolygon, onCancelPolygon, polygonCount = 0,
+  objectMode = false, material = "beton", onMaterial, color = DEFAULT_CLADING_COLOR, onColor, onClosePolygon, onCancelPolygon, polygonCount = 0,
 }: {
   items: Clading[];
   height: string;
@@ -64,6 +64,7 @@ export function CladingTool({
   pasteLabel: string;
   ppm: number;
   objectMode?: boolean; material?: string; onMaterial?: (value: string) => void;
+  color?: string; onColor?: (value: string) => void;
   onClosePolygon?: () => void; onCancelPolygon?: () => void; polygonCount?: number;
 }) {
   const [dx, setDx] = useState("0"),
@@ -93,6 +94,20 @@ export function CladingTool({
   return (
     <div className="space-y-3">
       {objectMode && onMaterial && <Object3dMaterialPicker value={active?.material ?? material} onChange={value => active ? onChange(items.map(c => c.id === active.id ? { ...c, material: value } : c)) : onMaterial(value)} />}
+      {!objectMode && <Label className="block space-y-1 text-xs">
+        {active ? `Warna ${active.name}` : "Warna clading baru"}
+        <Input
+          type="color"
+          className="h-9 w-full cursor-pointer p-1"
+          aria-label={active ? `Warna ${active.name}` : "Warna clading baru"}
+          value={normalizeCladingColor(active?.color ?? color)}
+          onChange={(event) => {
+            const value = normalizeCladingColor(event.target.value);
+            if (active) onChange(items.map(c => c.id === active.id ? { ...c, color: value } : c));
+            else onColor?.(value);
+          }}
+        />
+      </Label>}
       <div className="grid grid-cols-2 gap-2">
         <Label className="space-y-1 text-xs">
           Tinggi (m)

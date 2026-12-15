@@ -137,7 +137,7 @@ import { buildDxf, downloadDxf } from "@/lib/dxf-export";
 import { buildSectionDxf } from "@/lib/section-dxf";
 import { CompetitionPanelTool } from "@/components/competition-panel-tool";
 import { CladingTool, type CladingPlanMode, type CladingPointSelection } from "@/components/clading-tool";
-import { addCladingPoint, createObject3d, boxOutline, editCladingPoint, mergeClading, normalizeClading, type Clading } from "@/lib/clading";
+import { addCladingPoint, createObject3d, boxOutline, DEFAULT_CLADING_COLOR, editCladingPoint, mergeClading, normalizeClading, type Clading } from "@/lib/clading";
 import { moveCladingPoints, pasteClading, syncCladingInstances, type CladingClipboard } from "@/lib/clading-ops";
 import { object3dMaterialToken } from "@/lib/object3d-material";
 import { normalizeCompetitionPanels, type CompetitionPanelSettings } from "@/lib/competition-panels";
@@ -2884,6 +2884,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
   const [object3dDraft, setObject3dDraft] = useState<Point[]>([]);
   const [cladingHeightInput, setCladingHeightInput] = useState("3");
   const [cladingOffsetInput, setCladingOffsetInput] = useState("0");
+  const [cladingColor, setCladingColor] = useState(DEFAULT_CLADING_COLOR);
   const [cladingPlanMode, setCladingPlanMode] = useState<CladingPlanMode>("draw");
   const [cladingPointSelection, setCladingPointSelection] = useState<CladingPointSelection[]>([]);
   const [cladingPointDrag, setCladingPointDrag] = useState<{ start: Point; anchor: Point; base: Clading[]; sel: CladingPointSelection[] } | null>(null);
@@ -11789,7 +11790,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       const box = { min: { x: snapL(Math.min(a.x, b.x)), y: snapL(Math.min(a.y, b.y)), z: base }, max: { x: snapL(Math.max(a.x, b.x)), y: snapL(Math.max(a.y, b.y)), z: base + height } };
       if (box.max.x - box.min.x < pxPerMeter * (object3dMode ? 0.01 : 0.12) || box.max.y - box.min.y < pxPerMeter * (object3dMode ? 0.01 : 0.12)) { toast.error("Clading minimal 12 cm agar selubung dan rangka muat"); return; }
       const all = sketch.clading ?? [];
-      const item: Clading = { id: `CLD${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: `${object3dMode ? "3D Object" : "Clading"} ${all.length + 1}`, levelId: activeLvlId, boxes: [box], ...(object3dMode ? { entity: "object3d", material: object3dMaterial } : {}) };
+      const item: Clading = { id: `CLD${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: `${object3dMode ? "3D Object" : "Clading"} ${all.length + 1}`, levelId: activeLvlId, boxes: [box], ...(object3dMode ? { entity: "object3d", material: object3dMaterial } : { color: cladingColor }) };
       const merged = mergeClading([...all, item], pxPerMeter);
       onChange({ clading: merged });
       toast.success(merged.length <= all.length ? "Clading menyatu dengan clading di dekatnya" : `${item.name} dibuat sebagai item 3D`);
@@ -12863,7 +12864,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
         {tool === "clading" && (
           <div className="space-y-2 rounded-lg border border-border/60 bg-card/60 p-3">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{object3dMode ? "3D Object" : "Clading"}</div>
-            <CladingTool objectMode={object3dMode} material={object3dMaterial} onMaterial={setObject3dMaterial} polygonCount={object3dDraft.length} onClosePolygon={() => closeObject3dPolygon()} onCancelPolygon={() => setObject3dDraft([])} items={(sketch.clading ?? []).filter((item) => item.levelId === activeLvlId && (item.entity === "object3d") === object3dMode)} height={cladingHeightInput} offset={cladingOffsetInput} onHeight={setCladingHeightInput} onOffset={setCladingOffsetInput}
+            <CladingTool objectMode={object3dMode} material={object3dMaterial} onMaterial={setObject3dMaterial} color={cladingColor} onColor={setCladingColor} polygonCount={object3dDraft.length} onClosePolygon={() => closeObject3dPolygon()} onCancelPolygon={() => setObject3dDraft([])} items={(sketch.clading ?? []).filter((item) => item.levelId === activeLvlId && (item.entity === "object3d") === object3dMode)} height={cladingHeightInput} offset={cladingOffsetInput} onHeight={setCladingHeightInput} onOffset={setCladingOffsetInput}
               mode={cladingPlanMode} onMode={setCladingPlanMode} selection={cladingPointSelection} onSelection={setCladingPointSelection} ppm={pxPerMeter}
               activeId={cladingActiveId} onActive={setCladingActiveId}
               onCopy={(item, linked) => { setCladingClipboard({ items: [item], linked }); toast.success(linked ? `${item.name} disalin sebagai instance` : `${item.name} disalin`); }}

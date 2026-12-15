@@ -13,6 +13,10 @@ export const CLADING_SKIN_M = 0.02;
 export const CLADING_FRAME_M = 0.04;
 export const CLADING_FRAME_PITCH_M = 0.5;
 export const CLADING_JOIN_M = 0.02;
+export const DEFAULT_CLADING_COLOR = "#c9b79e";
+export function normalizeCladingColor(value: unknown): string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : DEFAULT_CLADING_COLOR;
+}
 export type CladingBox = {
   min: { x: number; y: number; z: number };
   max: { x: number; y: number; z: number };
@@ -27,6 +31,8 @@ export type Clading = {
   boxes: CladingBox[];
   /** Shared by linked instances; edits to one shape propagate to the others. */
   linkId?: string;
+  /** Warna selubung clading; rangka tetap memakai warna rangka. */
+  color?: string;
   /** Solid objects share the editing cage, never the shell/frame construction. */
   entity?: "object3d";
   material?: string;
@@ -62,7 +68,7 @@ export function normalizeClading(value: unknown): Clading[] {
             name: typeof c.name === "string" ? c.name : "Clading",
             levelId: c.levelId,
             boxes,
-            ...(c.entity === "object3d" ? { entity: "object3d" as const, material: typeof c.material === "string" && c.material.trim() ? c.material.trim() : "beton" } : {}),
+            ...(c.entity === "object3d" ? { entity: "object3d" as const, material: typeof c.material === "string" && c.material.trim() ? c.material.trim() : "beton" } : { color: normalizeCladingColor(c.color) }),
             ...(typeof c.linkId === "string" && c.linkId ? { linkId: c.linkId } : {}),
           },
         ]
@@ -82,6 +88,7 @@ export function mergeClading(items: Clading[], ppm: number): Clading[] {
         const a = result[i],
           b = result[j];
         if (!a || !b || a.levelId !== b.levelId || a.entity !== b.entity || a.material !== b.material) continue;
+        if (a.entity !== "object3d" && normalizeCladingColor(a.color) !== normalizeCladingColor(b.color)) continue;
         const touching = a.boxes.some((u) =>
           b.boxes.some((v) => {
             if (

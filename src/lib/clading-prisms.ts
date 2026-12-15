@@ -1,6 +1,6 @@
 import { slopeCladingPrisms } from "./clading-height";
 import { object3dMaterialKind } from "./object3d-material";
-import type { Clading, CladingBox } from "./clading";
+import { DEFAULT_CLADING_COLOR, normalizeCladingColor, type Clading, type CladingBox } from "./clading";
 import type { Detail3dPrism } from "./level-detail-3d";
 import { boxOutline, clipOutline, ringArea, solidFaces, type CladingPoint } from "./clading-solid";
 
@@ -12,6 +12,7 @@ export function polygonCladingPrisms(
 ): Detail3dPrism[] {
   const prisms: Detail3dPrism[] = [];
   let currentId = "";
+  let currentColor = DEFAULT_CLADING_COLOR;
   const emit = (
     outer: CladingPoint[],
     bottom: number,
@@ -19,7 +20,7 @@ export function polygonCladingPrisms(
     kind: "clading" | "cladingFrame",
   ) => {
     if (top - bottom < 1e-7 || Math.abs(ringArea(outer)) < 1e-10) return;
-    prisms.push({ kind, outer, holes: [], cladingId: currentId, bottom: bottom - elevation, top: top - elevation });
+    prisms.push({ kind, outer, holes: [], cladingId: currentId, ...(kind === "clading" ? { color: currentColor } : {}), bottom: bottom - elevation, top: top - elevation });
   };
   const rectangle = (x: number, y: number, X: number, Y: number): CladingPoint[] => [
     { x, y },
@@ -29,6 +30,7 @@ export function polygonCladingPrisms(
   ];
   for (const item of items) {
     currentId = item.id;
+    currentColor = normalizeCladingColor(item.color);
     if (item.entity === "object3d") {
       for (const box of item.boxes) {
         const solid: Detail3dPrism = { kind: object3dMaterialKind(item.material), cladingId: item.id, outer: boxOutline(box).map(p => ({ x: p.x / ppm, y: p.y / ppm })), holes: [], bottom: box.min.z - elevation, top: box.max.z - elevation };
