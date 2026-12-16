@@ -19,7 +19,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     <path d={`M${at} ${y(bottom)}V${y(top)} M${at - 4} ${y(bottom) + 4}l8 -8 M${at - 4} ${y(top) + 4}l8 -8`} fill="none" />
     <text x={at - 6} y={(y(bottom) + y(top)) / 2} transform={`rotate(-90 ${at - 6} ${(y(bottom) + y(top)) / 2})`} textAnchor="middle" stroke="none" fontSize={font} fontWeight={600}>{label}</text>
   </g>;
-  const gridY = y(data.minH) + 28;
+  const gridY = y(data.buildingMinH) + 28;
   const elevationMarker = (s: number, level: number, label: string, direction: "up" | "down", size: number, dx = 0) => {
     const boxW = size * 8.5, boxH = size * 1.6;
     const anchorX = x(s) + dx - boxW / 2 - size, anchorY = y(level);
@@ -75,8 +75,10 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       <pattern id={`${id}-wall`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V7 M3 0V7" stroke="var(--detail-opening-ink)" strokeWidth={0.3} /></pattern>
       <pattern id={`${id}-concrete`} width={7} height={7} patternUnits="userSpaceOnUse"><rect width={7} height={7} fill="var(--detail-concrete-fill)" /><g fill="var(--detail-opening-ink)" opacity={0.28}><circle cx={1.6} cy={1.7} r={0.3} /><circle cx={5.2} cy={5.1} r={0.24} /><circle cx={5.5} cy={1.5} r={0.16} /><circle cx={1.8} cy={5.4} r={0.16} /></g></pattern>
       <pattern id={`${id}-finish`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="var(--detail-opening-ink)" strokeWidth={0.3} /></pattern>
+      <pattern id={`${id}-soil`} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={8} height={8} fill="#8b5e3c" opacity={0.08} /><path d="M0 0V8 M4 0V8" stroke="#8b5e3c" strokeWidth={0.45} opacity={0.65} /></pattern>
     </defs>
     <rect width={w} height={h} fill="var(--detail-opening-fill)" />
+    <path data-section-soil="true" d={`M${x(data.soilS1)} ${y(data.existingLevel)}H${x(data.soilS0)}V${y(data.soilBottom)}H${x(data.soilS1)}Z`} fill={`url(#${id}-soil)`} stroke="none" />
     <g data-section-visible-projection="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.00035} fill="none">{data.visibleLines.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
     <g data-section-clading-links="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.000125} fill="none">{data.cladingLinks.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
     {orderedGroups.map(group => {
@@ -84,7 +86,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       const fill = hatch ? `url(#${id}-${hatch})` : group.kind === "cladingFrame" || group.kind === "ceilingFrame" ? "var(--detail-opening-ink)" : "var(--detail-opening-fill)";
       return <path key={group.kind} data-section-material={group.kind} d={path(group.polygons)} fill={fill} fillRule="evenodd" stroke="var(--detail-opening-ink)" strokeWidth={span * (hatch ? 0.001 : group.kind === "cladingFrame" ? 0.00025 : 0.0005)} />;
     })}
-    <g data-section-level-lines="true" stroke="var(--architectural-grid-ink)" strokeWidth={Math.max(span * 0.00028, 0.12)} fill="none">{data.floors.map(floor => <line key={floor.key} x1={x(data.maxS)} x2={x(data.minS)} y1={y(floor.base)} y2={y(floor.base)} strokeDasharray="7 4" />)}</g>
+    <g data-section-level-lines="true" stroke="var(--architectural-grid-ink)" strokeWidth={Math.max(span * 0.00028, 0.12)} fill="none">{data.floors.map(floor => <line key={floor.key} x1={x(data.buildingMaxS)} x2={x(data.buildingMinS)} y1={y(floor.base)} y2={y(floor.base)} strokeDasharray="7 4" />)}</g>
     <g stroke="var(--architectural-grid-ink)" fill="var(--detail-opening-fill)" strokeWidth={Math.max(span * 0.00028, 0.12)}>{data.grids.map(hit => <g key={hit.key}>
       <line x1={x(hit.s)} x2={x(hit.s)} y1={y(data.maxH) - 10} y2={gridY + 18} strokeDasharray="7 4" />
       <circle cx={x(hit.s)} cy={gridY + 18} r={font * 0.8} /><text x={x(hit.s)} y={gridY + 18} textAnchor="middle" dominantBaseline="central" fontSize={font} fill="var(--detail-opening-ink)" stroke="none">{hit.label}</text>
@@ -95,8 +97,8 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       return <g key={hit.key}><path d={`M${xa} ${gridY}H${xb} M${xa - 4} ${gridY + 4}l8 -8 M${xb - 4} ${gridY + 4}l8 -8`} fill="none" /><text x={(xa + xb) / 2} y={gridY - 5} stroke="none" fontSize={font} fontWeight={600} textAnchor="middle">{mm(hit.s - prev.s)}</text></g>;
     })}</g>
     {data.floors.map((floor, i) => <g key={floor.key} fill="var(--detail-dimension-ink)">
-      <text x={x(data.minS) + 8} y={y(floor.base) - 5} fontSize={font}>{floor.name}{floor.copies > 1 ? ` (${floor.copy + 1})` : ""}</text><text x={x(data.minS) + 8} y={y(floor.base) + font} fontSize={font}>FFL {formatSectionElevation(detailSectionElevation(floor.base, data.datum))}</text>
-      {data.floors[i + 1] && verticalDimension(x(data.maxS) - 35, floor.base, data.floors[i + 1]?.base ?? floor.base, mm((data.floors[i + 1]?.base ?? floor.base) - floor.base))}
+      <text x={x(data.buildingMinS) + 8} y={y(floor.base) - 5} fontSize={font}>{floor.name}{floor.copies > 1 ? ` (${floor.copy + 1})` : ""}</text><text x={x(data.buildingMinS) + 8} y={y(floor.base) + font} fontSize={font}>FFL {formatSectionElevation(detailSectionElevation(floor.base, data.datum))}</text>
+      {data.floors[i + 1] && verticalDimension(x(data.buildingMaxS) - 35, floor.base, data.floors[i + 1]?.base ?? floor.base, mm((data.floors[i + 1]?.base ?? floor.base) - floor.base))}
     </g>)}
     <g data-section-labels="true">
     {roomLabels.map(({ room, s, nameY }) => <g key={room.key} data-section-room={room.name}>
@@ -104,6 +106,11 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       {elevationMarker(s, room.base, `FFL ${formatSectionElevation(room.ffl)}`, "down", labelSize)}
     </g>)}
     {ceilingLabels.map(({ dim, dx }, i) => <g key={i} data-ceiling-dimension="true">{elevationMarker(dim.s, dim.head, `AFF ${formatSectionElevation(detailSectionElevation(dim.head, dim.base))}`, "up", labelSize, dx)}</g>)}
+    </g>
+    <g data-section-existing-level="true" stroke="#8b5e3c" fill="#8b5e3c" strokeWidth={Math.max(span * 0.00045, 0.2)}>
+      <line x1={x(data.soilS1)} x2={x(data.buildingMaxS)} y1={y(data.existingLevel)} y2={y(data.existingLevel)} />
+      <line x1={x(data.buildingMinS)} x2={x(data.soilS0)} y1={y(data.existingLevel)} y2={y(data.existingLevel)} />
+      <text x={x(data.soilS0) - 4} y={y(data.existingLevel) - font * 0.7} textAnchor="end" stroke="none" fontSize={font} fontWeight={700}>Level eksisting {formatSectionElevation(detailSectionElevation(data.existingLevel, data.datum))}</text>
     </g>
   </svg>;
 }

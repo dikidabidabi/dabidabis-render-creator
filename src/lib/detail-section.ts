@@ -3,10 +3,16 @@ import { clipPrismsToSection, mergeCutFaces, section3dBeams, section3dCeilings, 
 import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabelAt, type StructuralGrid } from "./structural-grid";
 import { sectionVisibleLines } from "./section-visibility";
 import { boxOutline, CLADING_FRAME_M, type Clading } from "./clading";
+import { normalizeExistingLevelM } from "./existing-level";
+import { SECTION_SOIL_DEPTH_M } from "./section-soil";
 
 type Point = { x: number; y: number };
 export type DetailSectionCut = { p1: Point; p2: Point; label?: string; showDetailSlide?: boolean };
-export type DetailSectionSketch = Omit<Parameters<typeof detail3dInputForSketch>[0], "levels"> & { levels?: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number; typicalHeight?: number }> };
+export type DetailSectionSketch = Omit<Parameters<typeof detail3dInputForSketch>[0], "levels"> & {
+  levels?: Array<{ id: string; name?: string; mdpl: number; typicalCount?: number; typicalHeight?: number }>;
+  /** Elevasi tanah eksisting relatif terhadap datum lantai dasar (m). */
+  existingLevelM?: number;
+};
 export const detailSectionEnabled = (cut: DetailSectionCut) => cut.showDetailSlide === true;
 
 /** Ground-floor datum, independent of the site's absolute elevation. */
@@ -107,7 +113,7 @@ export function detailSectionCladingLinks(faces: Section3dCutFace[], spans: Sect
 
 /** Cached per sketch object and cut, so slide switches, fullscreen and exports reuse results. */
 export function buildDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut, ppm: number): DetailSectionResult {
-  const key = `${ppm}|${cut.p1.x},${cut.p1.y}|${cut.p2.x},${cut.p2.y}`;
+  const key = `${ppm}|${cut.p1.x},${cut.p1.y}|${cut.p2.x},${cut.p2.y}|${normalizeExistingLevelM(sketch.existingLevelM)}`;
   let perSketch = sectionCache.get(sketch);
   if (!perSketch) { perSketch = new Map(); sectionCache.set(sketch, perSketch); }
   const hit = perSketch.get(key);
@@ -124,6 +130,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const levels = (sketch.levels ?? []).map(lv => ({ ...lv, name: lv.name ?? lv.id }));
   const floors = section3dFloors(levels);
   const datum = detailSectionFloorDatum(floors);
+  const existingLevel = datum + normalizeExistingLevelM(sketch.existingLevelM);
   const grids = collectGrids(sketch.structuralGrid, sketch.structuralGridExtras);
   const slabs = sketch.floors ?? [];
   const prisms: Detail3dPrism[] = [];
@@ -174,9 +181,16 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   });
   const visibleLines = sectionVisibleLines(clipped, frame);
   const points = [...visibleLines.flatMap(line => [line.a, line.b]), ...groups.flatMap(group => group.polygons.flatMap(poly => poly.flat()))];
-  const minS = points.length ? Math.min(...points.map(p => p.s)) : 0, maxS = points.length ? Math.max(...points.map(p => p.s)) : frame.length;
-  const minH = points.length ? Math.min(...points.map(p => p.h)) : 0, maxH = points.length ? Math.max(...points.map(p => p.h)) : 3;
-  return { groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= minS - 0.01 && hit.s <= maxS + 0.01), minS, maxS, minH, maxH };
+  const buildingMinS = points.length ? Math.min(...points.map(p => p.s)) : 0;
+  const buildingMaxS = points.length ? Math.max(...points.map(p => p.s)) : frame.length;
+  const buildingMinH = points.length ? Math.min(...points.map(p => p.h)) : 0;
+  const buildingMaxH = points.length ? Math.max(...points.map(p => p.h)) : 3;
+  const soilS0 = buildingMinS - 1, soilS1 = buildingMaxS + 1;
+  const soilBottom = existingLevel - SECTION_SOIL_DEPTH_M;
+  // Perluas hanya kanvas untuk garis/tanah; label dan dimensi tetap memakai batas bangunan.
+  const minS = soilS0, maxS = soilS1;
+  const minH = Math.min(buildingMinH, soilBottom), maxH = Math.max(buildingMaxH, existingLevel);
+  return { groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, existingLevel, soilBottom, soilS0, soilS1, buildingMinS, buildingMaxS, buildingMinH, buildingMaxH, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= buildingMinS - 0.01 && hit.s <= buildingMaxS + 0.01), minS, maxS, minH, maxH };
 }
 
 /** Canonical cut material: adjoining parts of one material share a single silhouette. */

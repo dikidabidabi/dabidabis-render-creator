@@ -26,6 +26,7 @@ export const DETAIL3D_KIND_STYLE: Record<Exclude<Detail3dKind, "floor">, { color
   stair: { color: "#d9d6cf", edges: "#4b4f55" },
   clading: { color: "#c9b79e", edges: "#5b4a38" },
   cladingFrame: { color: "#9ea4ab" },
+  soil: { color: "#8b5e3c", opacity: 0.3 },
 };
 
 export function detail3dStyle(kind: Detail3dKind, color?: string) {

@@ -1,4 +1,5 @@
 import { joinedMaterialEdgePaths, WALL_THICK_MM } from "@/lib/wall-materials";
+import { normalizeExistingLevelM } from "@/lib/existing-level";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
@@ -494,6 +495,8 @@ type Sketch = {
   layers: Layer[];
   levels: Level[];
   activeLevelId: string | null;
+  /** Elevasi tanah eksisting relatif terhadap Lantai Dasar/MDPL 0 (m). */
+  existingLevelM?: number;
   kdbPct?: number; // 0..100, prosentase KDB terhadap luas lahan
   klbCoef?: number; // koefisien KLB, pengali luas lahan
   kdhPct?: number; // 0..100, prosentase KDH (area hijau) terhadap luas lahan
@@ -1077,6 +1080,7 @@ function normalizeSketch(s: any): Sketch {
     layers,
     levels,
     activeLevelId,
+    existingLevelM: normalizeExistingLevelM(s?.existingLevelM),
     kdbPct: Number.isFinite(Number(s?.kdbPct)) ? Math.max(0, Math.min(100, Number(s.kdbPct))) : undefined,
     klbCoef: Number.isFinite(Number(s?.klbCoef)) ? Math.max(0, Number(s.klbCoef)) : undefined,
     kdhPct: Number.isFinite(Number(s?.kdhPct)) ? Math.max(0, Math.min(100, Number(s.kdhPct))) : undefined,

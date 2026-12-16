@@ -24,7 +24,7 @@ type P = { x: number; y: number };
 type Ring = P[];
 type MultiPolygon = Ring[][];
 
-export type Detail3dKind = "floor" | "slab" | "wall" | "concrete" | "concept" | "glass" | "railing" | "frame" | "door" | "column" | "ceiling" | "ceilingFrame" | "stair" | "parapet" | "clading" | "cladingFrame";
+export type Detail3dKind = "floor" | "slab" | "wall" | "concrete" | "concept" | "glass" | "railing" | "frame" | "door" | "column" | "ceiling" | "ceilingFrame" | "stair" | "parapet" | "clading" | "cladingFrame" | "soil";
 
 export type Detail3dPrism = {
   kind: Detail3dKind;

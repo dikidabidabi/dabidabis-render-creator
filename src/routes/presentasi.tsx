@@ -201,6 +201,8 @@ type DetailArea = {
 type Sketch = {
   id: string; title: string; createdAt: number; updatedAt: number; scale: string;
   lines?: Line[]; layers: Layer[]; levels: Level[];
+  /** Elevasi tanah eksisting relatif terhadap Lantai Dasar/MDPL 0 (m). */
+  existingLevelM?: number;
   kdbPct?: number; klbCoef?: number; kdhPct?: number; ktbPct?: number; fungsi?: string; northRotation?: number;
   geo?: Geo;
   sectionCut?: SectionCut; // legacy

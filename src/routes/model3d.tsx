@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { patchStoredSketch, SKETCH_STORAGE_KEY } from "@/lib/sketch-store";
+import { formatExistingLevelM, normalizeExistingLevelM, parseExistingLevelM } from "@/lib/existing-level";
 import { solidColorForRoomName } from "@/lib/room-color";
 import { FLOOR_FINISH_THICKNESS_M, normalizeFloorThicknessMm } from "@/lib/floors";
 import {
@@ -106,6 +107,8 @@ type Sketch = {
   scale: "1:100" | "1:200" | "1:500" | "1:1000" | string;
   layers: Layer[];
   levels: Level[];
+  /** Elevasi tanah eksisting relatif terhadap Lantai Dasar/MDPL 0 (m). */
+  existingLevelM?: number;
   geo?: Geo;
   northRotation?: number;
   structuralGrid?: StructuralGrid;
@@ -2185,6 +2188,18 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
   const pxPerMeter = 1 / metersPerPx(sketch.scale);
   const [showCeiling, setShowCeiling] = useState(false);
   const [hiddenFloorIds, setHiddenFloorIds] = useState<Set<string>>(() => new Set());
+  const existingLevel = normalizeExistingLevelM(sketch.existingLevelM);
+  const [existingLevelDraft, setExistingLevelDraft] = useState(() => formatExistingLevelM(existingLevel));
+  useEffect(() => { setExistingLevelDraft(formatExistingLevelM(existingLevel)); }, [existingLevel]);
+  const commitExistingLevel = () => {
+    const parsed = parseExistingLevelM(existingLevelDraft);
+    if (parsed === null) {
+      setExistingLevelDraft(formatExistingLevelM(existingLevel));
+      return;
+    }
+    setExistingLevelDraft(formatExistingLevelM(parsed));
+    if (parsed !== existingLevel) onChange({ existingLevelM: parsed });
+  };
   const floorChoices = detail3dFloorChoices(sketch.levels ?? []);
   const fullModel = useMemo(() => buildFullDetail3d(sketch, pxPerMeter, { hiddenFloorIds, ...(showCeiling ? { extra: (input: Parameters<typeof detail3dCeilings>[0]) => detail3dCeilings(input) } : {}) }), [sketch, pxPerMeter, showCeiling, hiddenFloorIds]);
   type Cut = { p1: { x: number; y: number }; p2: { x: number; y: number }; label?: string };
@@ -2209,8 +2224,26 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs uppercase tracking-wider text-muted-foreground">Detail 3D full</div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          Potongan
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Level eksisting
+            <span className="flex items-center gap-1">
+              <Input
+                type="text"
+                inputMode="decimal"
+                className="h-8 w-20 px-2 text-xs"
+                value={existingLevelDraft}
+                onChange={(event) => setExistingLevelDraft(event.target.value)}
+                onBlur={commitExistingLevel}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitExistingLevel(); } }}
+                aria-label="Level eksisting"
+                title="Elevasi tanah eksisting relatif terhadap Lantai Dasar/MDPL 0"
+              />
+              <span className="text-[11px]">m</span>
+            </span>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Potongan
           <select
             className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
             value={activeCut ? cutIndex : -1}
@@ -2220,7 +2253,8 @@ function FullDetail3d({ sketch, onChange }: { sketch: Sketch; onChange: (patch: 
             <option value={-1}>Tanpa potongan</option>
             {cuts.map((c, i) => <option key={i} value={i}>{cutLabel(c, i)}</option>)}
           </select>
-        </label>
+          </label>
+        </div>
       </div>
       <LevelDetail3dBox
         levelName="Semua lantai"
