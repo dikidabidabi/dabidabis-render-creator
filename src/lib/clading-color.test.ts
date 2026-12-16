@@ -7,7 +7,7 @@ import {
   normalizeClading,
   type Clading,
 } from "./clading";
-import { detail3dMergedMeshes } from "./level-detail-3d-mesh";
+import { detail3dMergedMeshes, detail3dStyle } from "./level-detail-3d-mesh";
 
 const box: Clading["boxes"][number] = {
   min: { x: 0, y: 0, z: 0 },
@@ -48,6 +48,11 @@ test("setiap prisma selubung membawa warna clading pemiliknya", () => {
     assert.ok(skin.every(prism => prism.color === color));
   }
   assert.ok(prisms.filter(prism => prism.kind === "cladingFrame").every(prism => prism.color === undefined));
+});
+
+test("gaya solid dan wireframe memakai warna clading", () => {
+  assert.equal(detail3dStyle("clading", "#245b9e").color, "#245b9e");
+  assert.equal(detail3dStyle("clading").color, DEFAULT_CLADING_COLOR);
 });
 
 test("mesh 3D memisahkan clading berdasarkan warna", () => {

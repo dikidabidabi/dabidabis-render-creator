@@ -29,7 +29,8 @@ export const DETAIL3D_KIND_STYLE: Record<Exclude<Detail3dKind, "floor">, { color
 };
 
 export function detail3dStyle(kind: Detail3dKind, color?: string) {
-  return kind === "floor" ? { color: color ?? "#d6d0c6", edges: "#55504a" as string | undefined, opacity: undefined as number | undefined } : DETAIL3D_KIND_STYLE[kind];
+  const style = kind === "floor" ? { color: "#d6d0c6", edges: "#55504a" as string | undefined, opacity: undefined as number | undefined } : DETAIL3D_KIND_STYLE[kind];
+  return color ? { ...style, color } : style;
 }
 
 /** Plan (x, y) → scene (x - cx, h, y - cy): +y sketsa → +Z scene, sama dengan halaman Model 3D. */
