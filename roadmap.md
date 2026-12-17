@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Level eksisting pada Detail 3D full: bawaan +0,0, isian +/- tersimpan per sketsa; garis dan hatch pada Detail potongan serta soil coklat 30% pada Potongan 3D; 42 tes dan alur akun uji pada kedua slide lulus.
+
 - [x] Kamera manual baru: kedua titik 1,7 m di atas lantai Detail 3D; Full memakai Lahan/Lantai Dasar. Tarikan Atas/Depan kedua kotak diperiksa, 20 tes lulus; stylus fisik belum diuji.
 
 - [x] Jendela Floor to Ceiling Segmented dan Window Wall Segmented di alat Sketsa dan dropdown Detail 3D; kusen horizontal pada puncak pintu, 79 tes lulus; kedua pilihan dan penyimpanan setelah muat ulang diperiksa melalui akun uji tanpa kesalahan halaman.

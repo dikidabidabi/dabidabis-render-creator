@@ -7,10 +7,11 @@ export function normalizeExistingLevelM(value: unknown): number {
   return Number.isFinite(number) ? number : DEFAULT_EXISTING_LEVEL_M;
 }
 
-/** Format isian ringkas: selalu bertanda dan satu angka desimal. */
+/** Format isian: bawaan satu desimal, tetapi angka manual tidak dibulatkan berlebihan. */
 export function formatExistingLevelM(value: unknown): string {
   const number = normalizeExistingLevelM(value);
-  return `${number >= 0 ? "+" : ""}${number.toFixed(1)}`;
+  const magnitude = Math.abs(number).toFixed(3).replace(/0+$/, "").replace(/\.$/, ".0");
+  return `${number < 0 ? "-" : "+"}${magnitude}`;
 }
 
 /** Menerima titik/koma desimal serta tanda + atau − saat diisi manual. */

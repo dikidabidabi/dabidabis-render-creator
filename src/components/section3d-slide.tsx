@@ -73,8 +73,10 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       ...level.input.rooms.filter((room) => room.points.length >= 3 && room.name.trim().toLowerCase() !== "void" && !room.name.trim().toLowerCase().startsWith("lahan")).map((room) => ({ outer: room.points.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })) })),
       ...(level.input.slabs ?? []).filter((slab) => slab.outer.length >= 3).map((slab) => ({ outer: slab.outer.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })), ...(slab.holes ? { holes: slab.holes.map((hole) => hole.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter }))) } : {}) })),
     ]);
+    const modelSoilFootprints: Array<{ outer: Array<{ x: number; y: number }>; holes?: Array<Array<{ x: number; y: number }>> }> = [];
     const parts = levels.map((level) => {
       const model = buildLevelDetail3d(level.input, { capUnderUpper: true });
+      modelSoilFootprints.push(...model.prisms.filter((prism) => !["glass", "frame", "door", "ceiling", "ceilingFrame"].includes(prism.kind) && prism.outer.length >= 3).map((prism) => ({ outer: prism.outer, holes: prism.holes })));
       const beams = section3dBeams(slabs.filter((s) => s.levelId === level.id), grids, pxPerMeter);
       const prisms = clipPrismsToSection([...model.prisms.filter((prism) => prism.kind !== "stair"), ...beams], frame);
       const bases = floors.filter((f) => f.levelId === level.id).map((f) => f.base);
@@ -111,7 +113,7 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       }
     }
     const buildingParts = [...parts, ...ceilingParts.values(), ...stairParts.values()];
-    const soilPrisms = clipPrismsToSection(section3dSoilPrisms(soilFootprints, existingLevel), frame);
+    const soilPrisms = clipPrismsToSection(section3dSoilPrisms(soilFootprints.length ? soilFootprints : modelSoilFootprints, existingLevel), frame);
     const soilPart = soilPrisms.length ? { key: "soil", prisms: soilPrisms, bases: [0], faces: sectionCutFaces(soilPrisms, frame) } : null;
     const allParts = soilPart ? [...buildingParts, soilPart] : buildingParts;
     // Siluet potong: kaca & kusen/daun per salinan lantai; masif (lantai/plat/balok/dinding/
