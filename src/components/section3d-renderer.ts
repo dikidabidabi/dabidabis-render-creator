@@ -10,6 +10,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { BRIGHT3D_GLASS_MIX, BRIGHT3D_LIGHT, BRIGHT3D_WHITE_MIX, brightEdgeMaterial, brightenColor } from "@/components/bright-3d-look";
+import { SECTION_SOIL_COLOR, SECTION_SOIL_OPACITY } from "@/lib/section-soil";
 
 export function brightenSection3dColor(color: string, mix = BRIGHT3D_WHITE_MIX) {
   return brightenColor(color, mix);
@@ -45,6 +46,7 @@ function colorFor(kind: Detail3dKind, palette: Section3dPalette) {
     case "floor": return { color: palette.floor, edges: palette.edge as string | undefined, opacity: undefined as number | undefined };
     case "wall": case "parapet": case "concept": case "ceiling": return { color: palette.wall, edges: palette.edge, opacity: undefined };
     case "concrete": case "column": case "slab": case "stair": return { color: palette.structure, edges: palette.edge, opacity: undefined };
+    case "soil": return { color: SECTION_SOIL_COLOR, edges: undefined, opacity: SECTION_SOIL_OPACITY };
     // Rangka hollow plafon hanya 2–4 cm di atas papan 5 mm: garis tepinya akan tembus
     // papan (polygon offset), jadi cukup bidang berarsir; siluet potongnya tetap bergaris.
     case "ceilingFrame": return { color: DETAIL3D_KIND_STYLE.ceilingFrame.color, edges: undefined, opacity: undefined };
@@ -54,9 +56,17 @@ function colorFor(kind: Detail3dKind, palette: Section3dPalette) {
 
 export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, palette: Section3dPalette, width: number, height: number): Section3dRender | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, minH = Infinity, maxH = -Infinity;
-  for (const part of parts) for (const prism of part.prisms) for (const p of prism.outer) {
-    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-    for (const base of part.bases) { minH = Math.min(minH, base + prism.bottom); maxH = Math.max(maxH, base + prism.top); }
+  for (const part of parts) for (const prism of part.prisms) {
+    // Tanah hanya menentukan batas vertikal garis eksisting; bentang horizontal
+    // dan pusat kamera tetap mengikuti bangunan agar model tidak mengecil.
+    if (prism.kind === "soil") {
+      for (const base of part.bases) { minH = Math.min(minH, base + prism.top); maxH = Math.max(maxH, base + prism.top); }
+      continue;
+    }
+    for (const p of prism.outer) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+      for (const base of part.bases) { minH = Math.min(minH, base + prism.bottom); maxH = Math.max(maxH, base + prism.top); }
+    }
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minH)) return null;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
@@ -64,10 +74,13 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
 
   // Rentang s (sepanjang garis potong) model yang tersisa.
   let minS = Infinity, maxS = -Infinity, maxD = 0;
-  for (const part of parts) for (const prism of part.prisms) for (const p of prism.outer) {
-    const rx = p.x - frame.a.x, ry = p.y - frame.a.y;
-    const s = rx * frame.u.x + ry * frame.u.y, d = rx * frame.n.x + ry * frame.n.y;
-    minS = Math.min(minS, s); maxS = Math.max(maxS, s); maxD = Math.max(maxD, d);
+  for (const part of parts) for (const prism of part.prisms) {
+    if (prism.kind === "soil") continue;
+    for (const p of prism.outer) {
+      const rx = p.x - frame.a.x, ry = p.y - frame.a.y;
+      const s = rx * frame.u.x + ry * frame.u.y, d = rx * frame.n.x + ry * frame.n.y;
+      minS = Math.min(minS, s); maxS = Math.max(maxS, s); maxD = Math.max(maxD, d);
+    }
   }
   const widthS = Math.max(2, maxS - minS);
   const totalH = Math.max(2, maxH - minH);
@@ -112,7 +125,7 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
         const transparent = style.opacity !== undefined;
         // Doff: Lambert tanpa pantulan spekular, warna dicerahkan ke arah putih.
         m = new THREE.MeshLambertMaterial({
-          color: brightenSection3dColor(style.color, kind === "glass" ? BRIGHT3D_GLASS_MIX : BRIGHT3D_WHITE_MIX),
+          color: kind === "soil" ? style.color : brightenSection3dColor(style.color, kind === "glass" ? BRIGHT3D_GLASS_MIX : BRIGHT3D_WHITE_MIX),
           transparent, opacity: style.opacity ?? 1, depthWrite: !transparent, side: transparent ? THREE.DoubleSide : THREE.FrontSide,
           polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
         });
@@ -186,11 +199,14 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
     const inv = camera.matrixWorldInverse;
     let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
     const v = new THREE.Vector3();
-    for (const part of parts) for (const prism of part.prisms) for (const p of prism.outer) for (const base of part.bases) for (const h of [prism.bottom, prism.top]) {
-      v.copy(toScene(p.x, p.y, base + h)).applyMatrix4(inv);
-      if (v.z > -1e-3) continue;
-      const pu = v.x / -v.z, pv = v.y / -v.z;
-      minU = Math.min(minU, pu); maxU = Math.max(maxU, pu); minV = Math.min(minV, pv); maxV = Math.max(maxV, pv);
+    for (const part of parts) for (const prism of part.prisms) {
+      if (prism.kind === "soil") continue;
+      for (const p of prism.outer) for (const base of part.bases) for (const h of [prism.bottom, prism.top]) {
+        v.copy(toScene(p.x, p.y, base + h)).applyMatrix4(inv);
+        if (v.z > -1e-3) continue;
+        const pu = v.x / -v.z, pv = v.y / -v.z;
+        minU = Math.min(minU, pu); maxU = Math.max(maxU, pu); minV = Math.min(minV, pv); maxV = Math.max(maxV, pv);
+      }
     }
     if (!Number.isFinite(minU)) return null;
     // Margin: kiri lebih lebar untuk label lantai.

@@ -11,6 +11,9 @@ import {
 import type { StructuralGrid } from "@/lib/structural-grid";
 import { renderSection3d, type Section3dRender } from "@/components/section3d-renderer";
 import { sectionLegendMetrics } from "@/lib/section-room-legend";
+import { detailSectionFloorDatum } from "@/lib/detail-section";
+import { normalizeExistingLevelM } from "@/lib/existing-level";
+import { section3dSoilPrisms, SECTION_SOIL_COLOR, SECTION_SOIL_OPACITY } from "@/lib/section-soil";
 
 const cache = new Map<string, Section3dRender>();
 const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet", "clading"];
@@ -44,6 +47,8 @@ export type Section3dSlideProps = {
   stairs?: Section3dStair[];
   /** Key plan garis potong; tanpa kotak, di atas Keterangan (bukan di Panel Arsitektur). */
   keyPlan?: ReactNode;
+  /** Elevasi tanah eksisting relatif terhadap Lantai Dasar/MDPL 0 (m). */
+  existingLevelM?: number;
 };
 
 type Section3dPalette = (typeof SECTION3D_PALETTE)[keyof typeof SECTION3D_PALETTE];
@@ -56,13 +61,18 @@ const SECTION3D_LEGEND = (palette: Section3dPalette) => [
   { fill: "#a8743f", stroke: palette.edge, text: "Pintu", short: "Pintu" },
 ];
 
-export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, style, slideWidth, slideHeight, bare = false, roomLegend, stairs = [], keyPlan }: Section3dSlideProps) {
+export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, style, slideWidth, slideHeight, bare = false, roomLegend, stairs = [], keyPlan, existingLevelM = 0 }: Section3dSlideProps) {
   const palette = SECTION3D_PALETTE[style];
-  const sourceKey = useMemo(() => JSON.stringify({ cut, pxPerMeter, levels, slabs, grids, style, stairs }), [cut, pxPerMeter, levels, slabs, grids, style, stairs]);
+  const sourceKey = useMemo(() => JSON.stringify({ cut, pxPerMeter, levels, slabs, grids, style, stairs, existingLevelM }), [cut, pxPerMeter, levels, slabs, grids, style, stairs, existingLevelM]);
   const data = useMemo(() => {
     const frame = section3dFrame(cut.p1, cut.p2, pxPerMeter);
     if (!frame) return null;
     const floors = section3dFloors(levels);
+    const existingLevel = detailSectionFloorDatum(floors) + normalizeExistingLevelM(existingLevelM);
+    const soilFootprints = levels.flatMap((level) => [
+      ...level.input.rooms.filter((room) => room.points.length >= 3 && room.name.trim().toLowerCase() !== "void" && !room.name.trim().toLowerCase().startsWith("lahan")).map((room) => ({ outer: room.points.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })) })),
+      ...(level.input.slabs ?? []).filter((slab) => slab.outer.length >= 3).map((slab) => ({ outer: slab.outer.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })), ...(slab.holes ? { holes: slab.holes.map((hole) => hole.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter }))) } : {}) })),
+    ]);
     const parts = levels.map((level) => {
       const model = buildLevelDetail3d(level.input, { capUnderUpper: true });
       const beams = section3dBeams(slabs.filter((s) => s.levelId === level.id), grids, pxPerMeter);
@@ -100,25 +110,29 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
         stairParts.set(groupKey, { key: groupKey, prisms, bases: [floor.base], faces: sectionCutFaces(prisms, frame) });
       }
     }
-    const allParts = [...parts, ...ceilingParts.values(), ...stairParts.values()];
+    const buildingParts = [...parts, ...ceilingParts.values(), ...stairParts.values()];
+    const soilPrisms = clipPrismsToSection(section3dSoilPrisms(soilFootprints, existingLevel), frame);
+    const soilPart = soilPrisms.length ? { key: "soil", prisms: soilPrisms, bases: [0], faces: sectionCutFaces(soilPrisms, frame) } : null;
+    const allParts = soilPart ? [...buildingParts, soilPart] : buildingParts;
     // Siluet potong: kaca & kusen/daun per salinan lantai; masif (lantai/plat/balok/dinding/
     // kolom/plafon/tangga) digabung satu siluet agar tangga menyatu dengan plat seperti poché.
     type Face = ReturnType<typeof sectionCutFaces>[number];
     const lift = (f: Face, base: number) => ({ ...f, bottom: f.bottom + base, top: f.top + base,
       ...(f.b0 !== undefined ? { b0: f.b0 + base } : {}), ...(f.b1 !== undefined ? { b1: f.b1 + base } : {}),
       ...(f.t0 !== undefined ? { t0: f.t0 + base } : {}), ...(f.t1 !== undefined ? { t1: f.t1 + base } : {}) });
-    const groups = allParts.flatMap((part) => part.bases.map((base) => ({
+    const groups = buildingParts.flatMap((part) => part.bases.map((base) => ({
       key: `${part.key}@${base}`,
       glass: mergeCutFaces(part.faces.filter((f) => f.kind === "glass").map((f) => lift(f, base))),
       frame: mergeCutFaces(part.faces.filter((f) => f.kind === "frame" || f.kind === "door").map((f) => lift(f, base))),
     })));
-    const solid = mergeCutFaces(allParts.flatMap((part) => part.bases.flatMap((base) => part.faces.filter((f) => SOLID.includes(f.kind)).map((f) => lift(f, base)))));
+    const solid = mergeCutFaces(buildingParts.flatMap((part) => part.bases.flatMap((base) => part.faces.filter((f) => SOLID.includes(f.kind)).map((f) => lift(f, base)))));
+    const soil = soilPart ? mergeCutFaces(soilPart.faces) : [];
     const labelS = new Map<string, number>();
     for (const part of parts) {
       const s = part.faces.length ? Math.max(...part.faces.map((f) => f.s1)) : frame.length;
       labelS.set(part.key, s);
     }
-    return { frame, floors: floors.filter((f) => labelS.has(f.levelId)), parts: allParts, groups, solid, labelS };
+    return { frame, floors: floors.filter((f) => labelS.has(f.levelId)), parts: allParts, groups, solid, soil, existingLevel, labelS };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey]);
 
@@ -181,6 +195,7 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       <div style={{ position: "absolute", left: viewLeft, top: viewTop, width: viewW, height: viewH }}>
         {render && <img src={render.dataUrl} alt={`Potongan 3D ${label}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }} />}
         {render && data && <svg width={viewW} height={viewH} viewBox={`0 0 ${viewW} ${viewH}`} style={{ position: "absolute", inset: 0, overflow: "visible" }} aria-hidden="true">
+          <path data-section3d-soil="true" d={toPath(data.soil)} fill={SECTION_SOIL_COLOR} fillOpacity={SECTION_SOIL_OPACITY} stroke={SECTION_SOIL_COLOR} strokeOpacity={0.55} strokeWidth={0.8} fillRule="evenodd" />
           {data.groups.map((group) => <g key={group.key} data-section3d-cut={group.key}>
             <path d={toPath(group.glass)} fill="#bfe0ee" fillOpacity={0.85} stroke={palette.edge} strokeWidth={0.8} fillRule="evenodd" />
             <path d={toPath(group.frame)} fill={palette.edge} stroke={palette.edge} strokeWidth={0.6} fillRule="evenodd" />

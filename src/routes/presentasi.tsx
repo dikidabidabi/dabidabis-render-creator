@@ -5408,7 +5408,7 @@ function Section3dSlideBody({ slide }: { slide: Extract<Slide, { kind: "section3
   }, [sketch]);
   const roomLegend = useMemo(() => cut.showLegend === true ? section3dRoomLegend(sketch, cut) : undefined, [sketch, cut]);
   const frame = useSlideFrame();
-  return <Section3dSlide label={label} cut={{ p1: cut.p1, p2: cut.p2 }} pxPerMeter={props.ppm} levels={props.levels} slabs={props.slabs} grids={props.grids} style={props.style} stairs={props.stairs} slideWidth={frame.w} slideHeight={frame.h} bare={frame.bare} {...(roomLegend ? { roomLegend } : {})}
+  return <Section3dSlide label={label} cut={{ p1: cut.p1, p2: cut.p2 }} pxPerMeter={props.ppm} levels={props.levels} slabs={props.slabs} grids={props.grids} style={props.style} stairs={props.stairs} existingLevelM={sketch.existingLevelM ?? 0} slideWidth={frame.w} slideHeight={frame.h} bare={frame.bare} {...(roomLegend ? { roomLegend } : {})}
     keyPlan={<Section3dKeyPlan sketch={sketch} cut={cut} label={label} />} />;
 }
 

@@ -37,6 +37,19 @@ test("potongan menampilkan plafon 2,8 m dan dimensi lantai 4 m", () => {
   assert.ok(result.ceilingDimensions.some(d => d.head - d.base === 2.8));
   assert.deepEqual(result.floors.map(f => f.base), [0, 4]);
 });
+test("level eksisting bawaan nol dan mengikuti isian negatif/positif", () => {
+  const initial = buildDetailSection(sketch, cut, 100);
+  assert.ok(initial);
+  assert.equal(initial.existingLevel, 0);
+  assert.equal(initial.soilBottom, -1);
+  assert.ok(initial.soilS0 < initial.buildingMinS && initial.soilS1 > initial.buildingMaxS);
+  const lower = buildDetailSection({ ...sketch, existingLevelM: -0.75 }, cut, 100);
+  const higher = buildDetailSection({ ...sketch, existingLevelM: 1.25 }, cut, 100);
+  assert.equal(lower?.existingLevel, -0.75);
+  assert.equal(lower?.soilBottom, -1.75);
+  assert.equal(higher?.existingLevel, 1.25);
+  assert.equal(higher?.soilBottom, 0.25);
+});
 test("tanpa plafon menghapus papan, rangka, dan dimensi tinggi plafon", () => {
   const result = buildDetailSection({ ...sketch, layers: [{ ...sketch.layers?.[0], name: "Kantor", points: square, levelId: "a", ceilingHeightM: null }] }, cut, 100);
   assert.ok(result);
