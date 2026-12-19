@@ -4,7 +4,7 @@ import { axisPositions, collectGrids, gridWorldToLocal, xAxisLabelAt, yAxisLabel
 import { sectionVisibleLines } from "./section-visibility";
 import { boxOutline, CLADING_FRAME_M, type Clading } from "./clading";
 import { normalizeExistingLevelM } from "./existing-level";
-import { SECTION_SOIL_DEPTH_M } from "./section-soil";
+import { sectionSoilPolygons } from "./section-soil";
 
 type Point = { x: number; y: number };
 export type DetailSectionCut = { p1: Point; p2: Point; label?: string; showDetailSlide?: boolean };
@@ -185,12 +185,13 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
   const buildingMaxS = points.length ? Math.max(...points.map(p => p.s)) : frame.length;
   const buildingMinH = points.length ? Math.min(...points.map(p => p.h)) : 0;
   const buildingMaxH = points.length ? Math.max(...points.map(p => p.h)) : 3;
-  const soilS0 = buildingMinS - 1, soilS1 = buildingMaxS + 1;
-  const soilBottom = existingLevel - SECTION_SOIL_DEPTH_M;
+  const roomFaces = rooms.map(room => ({ s0: room.s0, s1: room.s1, bottom: room.base, top: floors.find(floor => floor.base === room.base)?.height ? room.base + (floors.find(floor => floor.base === room.base)?.height ?? 3) : room.base + 3 }));
+  const soil = sectionSoilPolygons(mergeCutFaces(faces), mergeCutFaces(roomFaces), existingLevel);
+  const soilS0 = soil.s0, soilS1 = soil.s1, soilBottom = soil.bottom;
   // Perluas hanya kanvas untuk garis/tanah; label dan dimensi tetap memakai batas bangunan.
   const minS = soilS0, maxS = soilS1;
   const minH = Math.min(buildingMinH, soilBottom), maxH = Math.max(buildingMaxH, existingLevel);
-  return { groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, existingLevel, soilBottom, soilS0, soilS1, buildingMinS, buildingMaxS, buildingMinH, buildingMaxH, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= buildingMinS - 0.01 && hit.s <= buildingMaxS + 0.01), minS, maxS, minH, maxH };
+  return { soil: soil.polygons, soilSurface: soil.surface, groups, beyond, visibleLines, cladingLinks, floors, rooms, datum, existingLevel, soilBottom, soilS0, soilS1, buildingMinS, buildingMaxS, buildingMinH, buildingMaxH, ceilingDimensions, grids: detailSectionGridHits(grids, cut, ppm).filter(hit => hit.s >= buildingMinS - 0.01 && hit.s <= buildingMaxS + 0.01), minS, maxS, minH, maxH };
 }
 
 /** Canonical cut material: adjoining parts of one material share a single silhouette. */

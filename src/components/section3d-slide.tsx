@@ -13,7 +13,7 @@ import { renderSection3d, type Section3dRender } from "@/components/section3d-re
 import { sectionLegendMetrics } from "@/lib/section-room-legend";
 import { detailSectionFloorDatum } from "@/lib/detail-section";
 import { normalizeExistingLevelM } from "@/lib/existing-level";
-import { section3dSoilPrisms, SECTION_SOIL_COLOR, SECTION_SOIL_OPACITY } from "@/lib/section-soil";
+import { sectionSoilPolygons, SECTION_SOIL_COLOR, SECTION_SOIL_OPACITY } from "@/lib/section-soil";
 
 const cache = new Map<string, Section3dRender>();
 const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet", "clading"];
@@ -69,14 +69,8 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
     if (!frame) return null;
     const floors = section3dFloors(levels);
     const existingLevel = detailSectionFloorDatum(floors) + normalizeExistingLevelM(existingLevelM);
-    const soilFootprints = levels.flatMap((level) => [
-      ...level.input.rooms.filter((room) => room.points.length >= 3 && room.name.trim().toLowerCase() !== "void" && !room.name.trim().toLowerCase().startsWith("lahan")).map((room) => ({ outer: room.points.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })) })),
-      ...(level.input.slabs ?? []).filter((slab) => slab.outer.length >= 3).map((slab) => ({ outer: slab.outer.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter })), ...(slab.holes ? { holes: slab.holes.map((hole) => hole.map((point) => ({ x: point.x / pxPerMeter, y: point.y / pxPerMeter }))) } : {}) })),
-    ]);
-    const modelSoilFootprints: Array<{ outer: Array<{ x: number; y: number }>; holes?: Array<Array<{ x: number; y: number }>> }> = [];
     const parts = levels.map((level) => {
       const model = buildLevelDetail3d(level.input, { capUnderUpper: true });
-      modelSoilFootprints.push(...model.prisms.filter((prism) => !["glass", "frame", "door", "ceiling", "ceilingFrame"].includes(prism.kind) && prism.outer.length >= 3).map((prism) => ({ outer: prism.outer, holes: prism.holes })));
       const beams = section3dBeams(slabs.filter((s) => s.levelId === level.id), grids, pxPerMeter);
       const prisms = clipPrismsToSection([...model.prisms.filter((prism) => prism.kind !== "stair"), ...beams], frame);
       const bases = floors.filter((f) => f.levelId === level.id).map((f) => f.base);
@@ -113,9 +107,6 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       }
     }
     const buildingParts = [...parts, ...ceilingParts.values(), ...stairParts.values()];
-    const soilPrisms = clipPrismsToSection(section3dSoilPrisms(soilFootprints.length ? soilFootprints : modelSoilFootprints, existingLevel), frame);
-    const soilPart = soilPrisms.length ? { key: "soil", prisms: soilPrisms, bases: [0], faces: sectionCutFaces(soilPrisms, frame) } : null;
-    const allParts = soilPart ? [...buildingParts, soilPart] : buildingParts;
     // Siluet potong: kaca & kusen/daun per salinan lantai; masif (lantai/plat/balok/dinding/
     // kolom/plafon/tangga) digabung satu siluet agar tangga menyatu dengan plat seperti poché.
     type Face = ReturnType<typeof sectionCutFaces>[number];
@@ -128,13 +119,21 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       frame: mergeCutFaces(part.faces.filter((f) => f.kind === "frame" || f.kind === "door").map((f) => lift(f, base))),
     })));
     const solid = mergeCutFaces(buildingParts.flatMap((part) => part.bases.flatMap((base) => part.faces.filter((f) => SOLID.includes(f.kind)).map((f) => lift(f, base)))));
-    const soil = soilPart ? mergeCutFaces(soilPart.faces) : [];
+    const roomFaces = floors.flatMap(floor => {
+      const level = levels.find(level => level.id === floor.levelId);
+      return (level?.input.rooms ?? []).filter(room => room.points.length >= 3 && !/^(lahan|void)/i.test(room.name.trim())).flatMap(room => {
+        const prism: Detail3dPrism = { kind: "floor", outer: room.points.map(p => ({ x: p.x / pxPerMeter, y: p.y / pxPerMeter })), holes: [], bottom: floor.base, top: floor.base + floor.height };
+        return sectionCutFaces(clipPrismsToSection([prism], frame), frame);
+      });
+    });
+    const cutPolygons = mergeCutFaces(buildingParts.flatMap(part => part.bases.flatMap(base => part.faces.map(face => lift(face, base)))));
+    const soil = sectionSoilPolygons(cutPolygons, mergeCutFaces(roomFaces), existingLevel);
     const labelS = new Map<string, number>();
     for (const part of parts) {
       const s = part.faces.length ? Math.max(...part.faces.map((f) => f.s1)) : frame.length;
       labelS.set(part.key, s);
     }
-    return { frame, floors: floors.filter((f) => labelS.has(f.levelId)), parts: allParts, groups, solid, soil, existingLevel, labelS };
+    return { frame, floors: floors.filter((f) => labelS.has(f.levelId)), parts: buildingParts, groups, solid, soil: soil.polygons, soilBounds: soil, existingLevel, labelS };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey]);
 
@@ -157,7 +156,7 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
     setFailed(false);
     if (!data || !data.parts.length) return;
     try {
-      const result = renderSection3d(data.parts, data.frame, palette, viewW, viewH);
+      const result = renderSection3d(data.parts, data.frame, palette, viewW, viewH, { minS: data.soilBounds.s0, maxS: data.soilBounds.s1, minH: data.soilBounds.bottom, maxH: data.existingLevel });
       if (!result) return;
       if (cache.size > 8) cache.delete(cache.keys().next().value as string);
       cache.set(cacheKey, result);

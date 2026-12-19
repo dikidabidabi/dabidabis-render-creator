@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Soil kedua slide mengikuti kontur basement, batas bawah 50 cm dari potongan/balok terbawah, tanpa volume tanah 3D; 34 tes dan kedua slide dengan dua basement bertingkat diperiksa.
+
 - [x] Level eksisting pada Detail 3D full: bawaan +0,0, isian +/- tersimpan per sketsa; garis dan hatch pada Detail potongan serta soil coklat 30% pada Potongan 3D; 42 tes dan alur akun uji pada kedua slide lulus.
 
 - [x] Kamera manual baru: kedua titik 1,7 m di atas lantai Detail 3D; Full memakai Lahan/Lantai Dasar. Tarikan Atas/Depan kedua kotak diperiksa, 20 tes lulus; stylus fisik belum diuji.

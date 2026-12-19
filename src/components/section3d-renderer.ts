@@ -54,7 +54,7 @@ function colorFor(kind: Detail3dKind, palette: Section3dPalette) {
   }
 }
 
-export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, palette: Section3dPalette, width: number, height: number): Section3dRender | null {
+export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, palette: Section3dPalette, width: number, height: number, cutBounds?: { minS: number; maxS: number; minH: number; maxH: number }): Section3dRender | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, minH = Infinity, maxH = -Infinity;
   for (const part of parts) for (const prism of part.prisms) {
     // Tanah hanya menentukan batas vertikal garis eksisting; bentang horizontal
@@ -69,6 +69,7 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
     }
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minH)) return null;
+  if (cutBounds) { minH = Math.min(minH, cutBounds.minH); maxH = Math.max(maxH, cutBounds.maxH); }
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   const toScene = (x: number, y: number, h: number) => new THREE.Vector3(x - cx, h, y - cy);
 
@@ -82,6 +83,7 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
       minS = Math.min(minS, s); maxS = Math.max(maxS, s); maxD = Math.max(maxD, d);
     }
   }
+  if (cutBounds) { minS = Math.min(minS, cutBounds.minS); maxS = Math.max(maxS, cutBounds.maxS); }
   const widthS = Math.max(2, maxS - minS);
   const totalH = Math.max(2, maxH - minH);
   const reach = Math.max(widthS, totalH, maxD, 4);
@@ -207,6 +209,12 @@ export function renderSection3d(parts: Section3dPart[], frame: Section3dFrame, p
         const pu = v.x / -v.z, pv = v.y / -v.z;
         minU = Math.min(minU, pu); maxU = Math.max(maxU, pu); minV = Math.min(minV, pv); maxV = Math.max(maxV, pv);
       }
+    }
+    if (cutBounds) for (const s of [cutBounds.minS, cutBounds.maxS]) for (const h of [cutBounds.minH, cutBounds.maxH]) {
+      v.copy(toScene(frame.a.x + frame.u.x * s, frame.a.y + frame.u.y * s, h)).applyMatrix4(inv);
+      if (v.z > -1e-3) continue;
+      const pu = v.x / -v.z, pv = v.y / -v.z;
+      minU = Math.min(minU, pu); maxU = Math.max(maxU, pu); minV = Math.min(minV, pv); maxV = Math.max(maxV, pv);
     }
     if (!Number.isFinite(minU)) return null;
     // Margin: kiri lebih lebar untuk label lantai.

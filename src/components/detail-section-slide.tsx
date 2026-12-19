@@ -78,7 +78,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
       <pattern id={`${id}-soil`} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={8} height={8} fill="#8b5e3c" opacity={0.08} /><path d="M0 0V8 M4 0V8" stroke="#8b5e3c" strokeWidth={0.45} opacity={0.65} /></pattern>
     </defs>
     <rect width={w} height={h} fill="var(--detail-opening-fill)" />
-    <path data-section-soil="true" d={`M${x(data.soilS1)} ${y(data.existingLevel)}H${x(data.soilS0)}V${y(data.soilBottom)}H${x(data.soilS1)}Z`} fill={`url(#${id}-soil)`} stroke="none" />
+    <path data-section-soil="true" d={path(data.soil)} fillRule="evenodd" fill={`url(#${id}-soil)`} stroke="none" />
     <g data-section-visible-projection="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.00035} fill="none">{data.visibleLines.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
     <g data-section-clading-links="true" stroke="var(--detail-opening-ink)" strokeWidth={span * 0.000125} fill="none">{data.cladingLinks.map((line, i) => <line key={i} x1={x(line.a.s)} y1={y(line.a.h)} x2={x(line.b.s)} y2={y(line.b.h)} />)}</g>
     {orderedGroups.map(group => {
@@ -108,8 +108,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     {ceilingLabels.map(({ dim, dx }, i) => <g key={i} data-ceiling-dimension="true">{elevationMarker(dim.s, dim.head, `AFF ${formatSectionElevation(detailSectionElevation(dim.head, dim.base))}`, "up", labelSize, dx)}</g>)}
     </g>
     <g data-section-existing-level="true" stroke="#8b5e3c" fill="#8b5e3c" strokeWidth={Math.max(span * 0.00045, 0.2)}>
-      <line x1={x(data.soilS1)} x2={x(data.buildingMaxS)} y1={y(data.existingLevel)} y2={y(data.existingLevel)} />
-      <line x1={x(data.buildingMinS)} x2={x(data.soilS0)} y1={y(data.existingLevel)} y2={y(data.existingLevel)} />
+      {data.soilSurface.map(([s0, s1], i) => <line key={i} x1={x(s0)} x2={x(s1)} y1={y(data.existingLevel)} y2={y(data.existingLevel)} />)}
       <text x={x(data.soilS0) - 4} y={y(data.existingLevel) - font * 0.7} textAnchor="end" stroke="none" fontSize={font} fontWeight={700}>Level eksisting {formatSectionElevation(detailSectionElevation(data.existingLevel, data.datum))}</text>
     </g>
   </svg>;
