@@ -5,6 +5,19 @@ export type ManualCameraPoint = "camera" | "target";
 export const MANUAL_CAMERA_FOCAL_MIN_MM = 16;
 export const MANUAL_CAMERA_FOCAL_MAX_MM = 120;
 export const MANUAL_CAMERA_FOCAL_DEFAULT_MM = 35;
+export const MANUAL_CAMERA_RATIOS = [
+  { value: "16:9", label: "Lanskap 16:9", aspect: 16 / 9 },
+  { value: "4:3", label: "Lanskap 4:3", aspect: 4 / 3 },
+  { value: "1:1", label: "Persegi 1:1", aspect: 1 },
+  { value: "3:4", label: "Portrait 3:4", aspect: 3 / 4 },
+  { value: "9:16", label: "Portrait 9:16", aspect: 9 / 16 },
+] as const;
+
+/** Fit the entire camera frame inside the stage without stretching the model. */
+export function manualCameraFrame(width: number, height: number, aspect: number) {
+  const frameWidth = Math.min(width, height * aspect);
+  return { width: frameWidth, height: frameWidth / aspect };
+}
 
 /** Calibrate the reference lens to the existing 40° vertical view. */
 export function manualCameraFov(focalLengthMm: number): number {

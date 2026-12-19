@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
 import { correctVerticalPerspective } from "@/lib/detail3d-vertical-correction";
-import { manualCameraFov, MANUAL_CAMERA_FOCAL_DEFAULT_MM, MANUAL_CAMERA_FOCAL_MIN_MM, MANUAL_CAMERA_FOCAL_MAX_MM } from "@/lib/detail3d-manual-camera";
+import { manualCameraFov, manualCameraFrame, MANUAL_CAMERA_RATIOS, MANUAL_CAMERA_FOCAL_DEFAULT_MM, MANUAL_CAMERA_FOCAL_MIN_MM, MANUAL_CAMERA_FOCAL_MAX_MM } from "@/lib/detail3d-manual-camera";
 
 function VerticalPerspectiveCorrection({ enabled, focalLengthMm }: { enabled: boolean; focalLengthMm: number | null }) {
   const { camera, controls } = useThree();
@@ -189,6 +189,8 @@ export type LevelDetail3dBoxProps = {
 export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey, manualCameraFloorElevationM: manualFloorElevationM = 0, floorChoices, hiddenFloorIds, onFloorVisibilityChange }: LevelDetail3dBoxProps) {
   const [verticalCorrection, setVerticalCorrection] = useState(false);
   const [focalLengthMm, setFocalLengthMm] = useState(MANUAL_CAMERA_FOCAL_DEFAULT_MM);
+  const [cameraRatio, setCameraRatio] = useState("16:9");
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
@@ -207,6 +209,17 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
   const [manualCameraDraft, setManualCameraDraft] = useState<{ position: ManualCameraVector; target: ManualCameraVector } | null>(null);
   const manualGesture = useRef<ManualCameraGesture | null>(null);
   const cameraStageRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const stage = cameraStageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setStageSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+  const cameraAspect = MANUAL_CAMERA_RATIOS.find(ratio => ratio.value === cameraRatio)?.aspect ?? 16 / 9;
+  const frameSize = manualCameraFrame(stageSize.width, stageSize.height, cameraAspect);
   const moveVertices = (delta: VertexOffset) => {
     const id = selectedObject.startsWith("clading:") ? selectedObject.slice(8) : "";
     const item = cladingItems.find(c => c.id === id);
@@ -474,6 +487,10 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             <Slider className="w-28" min={MANUAL_CAMERA_FOCAL_MIN_MM} max={MANUAL_CAMERA_FOCAL_MAX_MM} step={1} value={[focalLengthMm]} onValueChange={values => setFocalLengthMm(values[0] ?? MANUAL_CAMERA_FOCAL_DEFAULT_MM)} thumbLabel="Focal length" />
             <span className="w-12 shrink-0 tabular-nums">{focalLengthMm} mm</span>
           </div>}
+          {activeManualCamera && <Select value={cameraRatio} onValueChange={setCameraRatio}>
+            <SelectTrigger aria-label="Rasio kamera" className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{MANUAL_CAMERA_RATIOS.map(ratio => <SelectItem key={ratio.value} value={ratio.value}>{ratio.label}</SelectItem>)}</SelectContent>
+          </Select>}
           <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
             <Checkbox checked={verticalCorrection} disabled={view !== "persp" && !activeManualCamera} onCheckedChange={value => setVerticalCorrection(value === true)} aria-label="Koreksi vertikal" />Koreksi vertikal
           </label>
@@ -614,6 +631,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             {floorChoices?.length && floorChoices.every(floor => hiddenFloorIds?.has(floor.id)) ? "Tidak ada lantai yang diaktifkan." : "Level ini belum punya ruang atau dinding bermaterial. Beri material dinding lewat Pick Material di halaman Sketsa."}
           </div>
         ) : (
+          <div data-testid="Bingkai kamera 3D" data-camera-ratio={activeManualCamera ? cameraRatio : "auto"} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden" style={activeManualCamera ? frameSize : { width: "100%", height: "100%" }}>
           <Canvas key={`${viewKey}:${activeManualCamera?.id ?? (view === "persp" ? "p" : "o")}`} orthographic={!activeManualCamera && view !== "persp"} shadows={visualMode === "solid" && !(objectMode && isolated)} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }} camera={activeManualCamera ? { position: [activeManualCamera.position.x, activeManualCamera.position.y, activeManualCamera.position.z], up: [0, 1, 0], fov: 40, near: 0.05, far: camDist * 20 } : view === "persp" ? { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], fov: 40, near: 0.05, far: camDist * 20 } : { position: [camDist * 0.7, camDist * 1.1, camDist * 0.9], zoom: 420 / (Math.max(span, model.wallHeight) * 1.65), near: 0.05, far: camDist * 20 }}>
             <color attach="background" args={["#f4f1ec"]} />
             {visualMode === "solid" && <>
@@ -704,6 +722,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             <VerticalPerspectiveCorrection enabled={verticalCorrection} focalLengthMm={activeManualCamera ? focalLengthMm : null} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
+          </div>
         )}
         {manualCameraMode && model.prisms.length > 0 && <div
           className="absolute inset-0 z-10 touch-none cursor-crosshair"

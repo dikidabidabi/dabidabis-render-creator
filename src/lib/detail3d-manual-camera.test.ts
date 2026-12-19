@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { manualCameraFov, MANUAL_CAMERA_FOCAL_DEFAULT_MM } from "./detail3d-manual-camera";
+import { manualCameraFrame, MANUAL_CAMERA_RATIOS, manualCameraFov, MANUAL_CAMERA_FOCAL_DEFAULT_MM } from "./detail3d-manual-camera";
 import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera } from "./detail3d-manual-camera";
 
 const camera: ManualCamera = {
@@ -71,3 +71,13 @@ test("daftar tersimpan mengabaikan titik rusak dan ID kamera duplikat", () => {
   ]);
   assert.deepEqual(parsed, [camera]);
 });
+for (const ratio of MANUAL_CAMERA_RATIOS) {
+  test(`bingkai kamera ${ratio.value} mempertahankan rasio dan muat di kotak biasa maupun layar penuh`, () => {
+    for (const [width, height] of [[1000, 420], [320, 420], [1280, 1500]]) {
+      const frame = manualCameraFrame(width!, height!, ratio.aspect);
+      assert.ok(Math.abs(frame.width / frame.height - ratio.aspect) < 1e-10);
+      assert.ok(frame.width <= width! && frame.height <= height! + 1e-10);
+      assert.ok(Math.abs(frame.width - width!) < 1e-10 || Math.abs(frame.height - height!) < 1e-10);
+    }
+  });
+}
