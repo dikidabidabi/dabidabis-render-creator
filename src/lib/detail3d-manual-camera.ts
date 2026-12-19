@@ -2,6 +2,17 @@ import type { DetailView } from "./detail3d-edit";
 
 export type ManualCameraVector = { x: number; y: number; z: number };
 export type ManualCameraPoint = "camera" | "target";
+export const MANUAL_CAMERA_FOCAL_MIN_MM = 16;
+export const MANUAL_CAMERA_FOCAL_MAX_MM = 120;
+export const MANUAL_CAMERA_FOCAL_DEFAULT_MM = 35;
+
+/** Calibrate the reference lens to the existing 40° vertical view. */
+export function manualCameraFov(focalLengthMm: number): number {
+  const focal = Number.isFinite(focalLengthMm)
+    ? Math.max(MANUAL_CAMERA_FOCAL_MIN_MM, Math.min(MANUAL_CAMERA_FOCAL_MAX_MM, focalLengthMm))
+    : MANUAL_CAMERA_FOCAL_DEFAULT_MM;
+  return 2 * Math.atan(Math.tan(20 * Math.PI / 180) * MANUAL_CAMERA_FOCAL_DEFAULT_MM / focal) * 180 / Math.PI;
+}
 export type ManualCamera = {
   id: string;
   name: string;

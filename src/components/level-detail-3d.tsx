@@ -25,15 +25,18 @@ import { Detail3dObjectScene } from "@/components/detail3d-object-editor";
 import { DETAIL_VIEWS, editableDetailMeshes, verticesInMarquee, type DetailView, type VertexOffset } from "@/lib/detail3d-edit";
 import { cladingVertices, moveCladingVertices } from "@/lib/clading-vertices";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera, type ManualCameraPoint, type ManualCameraVector } from "@/lib/detail3d-manual-camera";
 import { correctVerticalPerspective } from "@/lib/detail3d-vertical-correction";
+import { manualCameraFov, MANUAL_CAMERA_FOCAL_DEFAULT_MM, MANUAL_CAMERA_FOCAL_MIN_MM, MANUAL_CAMERA_FOCAL_MAX_MM } from "@/lib/detail3d-manual-camera";
 
-function VerticalPerspectiveCorrection({ enabled }: { enabled: boolean }) {
+function VerticalPerspectiveCorrection({ enabled, focalLengthMm }: { enabled: boolean; focalLengthMm: number | null }) {
   const { camera, controls } = useThree();
   useFrame(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (focalLengthMm !== null) camera.fov = manualCameraFov(focalLengthMm);
     const orbit = controls as { target?: THREE.Vector3 } | null;
     if (enabled && orbit?.target) correctVerticalPerspective(camera, orbit.target);
     else camera.updateProjectionMatrix();
@@ -185,6 +188,7 @@ export type LevelDetail3dBoxProps = {
 
 export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onWindowTypeChange, onDoorStyleChange, onRoomCeilingChange, showCeiling: ceilingProp, onShowCeilingChange, onCladingChange, cladingSnapStep, cameraStorageKey, manualCameraFloorElevationM: manualFloorElevationM = 0, floorChoices, hiddenFloorIds, onFloorVisibilityChange }: LevelDetail3dBoxProps) {
   const [verticalCorrection, setVerticalCorrection] = useState(false);
+  const [focalLengthMm, setFocalLengthMm] = useState(MANUAL_CAMERA_FOCAL_DEFAULT_MM);
   const [visualMode, setVisualMode] = useState<"wireframe" | "solid">("wireframe");
   const [objectMode, setObjectMode] = useState(false);
   const [selectedObject, setSelectedObject] = useState("");
@@ -465,6 +469,11 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
               {floorChoices.map(floor => <DropdownMenuCheckboxItem key={floor.id} checked={!hiddenFloorIds?.has(floor.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => onFloorVisibilityChange(floor.id, checked)}>{floor.name}</DropdownMenuCheckboxItem>)}
             </DropdownMenuContent>
           </DropdownMenu>}
+          {activeManualCamera && <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+            <span className="shrink-0">Focal length</span>
+            <Slider className="w-28" min={MANUAL_CAMERA_FOCAL_MIN_MM} max={MANUAL_CAMERA_FOCAL_MAX_MM} step={1} value={[focalLengthMm]} onValueChange={values => setFocalLengthMm(values[0] ?? MANUAL_CAMERA_FOCAL_DEFAULT_MM)} thumbLabel="Focal length" />
+            <span className="w-12 shrink-0 tabular-nums">{focalLengthMm} mm</span>
+          </div>}
           <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
             <Checkbox checked={verticalCorrection} disabled={view !== "persp" && !activeManualCamera} onCheckedChange={value => setVerticalCorrection(value === true)} aria-label="Koreksi vertikal" />Koreksi vertikal
           </label>
@@ -692,7 +701,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
             </Html>)}
             {(!objectMode || (isolated && !vertexMode && canEditVertices)) && canEditClading && onCladingChange && <CladingEditor items={objectMode ? cladingItems.filter(c => `clading:${c.id}` === selectedObject) : cladingItems} state={objectMode ? { ...cladingEdit, id: selectedObject.slice(8) } : cladingEdit} setState={setCladingEdit} onChange={items => onCladingChange(objectMode ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : items)} onPreview={items => setCladingPreview(items ? cladingItems.map(c => items.find(item => item.id === c.id) ?? c) : null)} ppm={cladingPpm} snapStep={snapStep} elevation={0} cx={cx} cy={cy} />}
             <OrbitControls makeDefault target={activeManualCamera ? [activeManualCamera.target.x, activeManualCamera.target.y, activeManualCamera.target.z] : [0, model.wallHeight * 0.35, 0]} enableDamping enabled={!manualCameraMode} enableRotate={!marquee && (view === "iso" || view === "persp" || !!activeManualCamera)} />
-            <VerticalPerspectiveCorrection enabled={verticalCorrection} />
+            <VerticalPerspectiveCorrection enabled={verticalCorrection} focalLengthMm={activeManualCamera ? focalLengthMm : null} />
             <R3fBridge handleRef={r3f} />
           </Canvas>
         )}

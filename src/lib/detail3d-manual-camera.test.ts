@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { manualCameraFov, MANUAL_CAMERA_FOCAL_DEFAULT_MM } from "./detail3d-manual-camera";
 import { canPlaceManualCamera, manualCameraPlacementPoint, moveManualCameraPoint, parseManualCameras, removeManualCamera, type ManualCamera } from "./detail3d-manual-camera";
 
 const camera: ManualCamera = {
@@ -8,6 +9,18 @@ const camera: ManualCamera = {
   position: { x: 1, y: 2, z: 3 },
   target: { x: 4, y: 5, z: 6 },
 };
+
+test("focal length bawaan mempertahankan sudut pandang kamera manual 40 derajat", () => {
+  assert.ok(Math.abs(manualCameraFov(MANUAL_CAMERA_FOCAL_DEFAULT_MM) - 40) < 1e-10);
+});
+
+test("focal length 16 mm memperlebar view tanpa melewati batas slider", () => {
+  assert.ok(manualCameraFov(16) > manualCameraFov(MANUAL_CAMERA_FOCAL_DEFAULT_MM));
+  assert.equal(manualCameraFov(0), manualCameraFov(16));
+  assert.ok(manualCameraFov(120) < manualCameraFov(MANUAL_CAMERA_FOCAL_DEFAULT_MM));
+  assert.equal(manualCameraFov(200), manualCameraFov(120));
+  assert.equal(manualCameraFov(NaN), manualCameraFov(MANUAL_CAMERA_FOCAL_DEFAULT_MM));
+});
 
 test("kedua titik kamera baru berada 1,7 m dari lantai lokal tanpa mengubah posisi denah", () => {
   assert.deepEqual(manualCameraPlacementPoint(camera.position, 0), { x: 1, y: 1.7, z: 3 });
