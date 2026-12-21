@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
 import { generateRender } from "@/lib/render.functions";
+import type { RenderModel } from "@/lib/render-models";
 import { upscaleTile } from "@/lib/upscale-tile.functions";
 import { useStudioStore, type RenderAngle } from "@/store/studio-store";
 import { toast } from "sonner";
@@ -211,6 +212,8 @@ const MODEL_CREDIT_COST: Record<string, number> = {
 // 1 kredit Lovable ≈ Rp 4.000 (Pro plan: $25 / 100 kredit @ ~Rp 16.000/USD).
 const IDR_PER_CREDIT = 4000;
 function estimateCredits(model?: string): number {
+  // Belum ada estimasi per gambar untuk Nano Banana 3; jangan memakai biaya Flash.
+  if (model === "google/gemini-nano-banana-3") return 0;
   return MODEL_CREDIT_COST[model ?? ""] ?? MODEL_CREDIT_COST["google/gemini-2.5-flash-image"];
 }
 function formatIDR(v: number): string {
@@ -237,7 +240,7 @@ type RenderNodeData = {
   status: "idle" | "processing" | "done" | "error";
   progress: number;
   error?: string;
-  model?: "google/gemini-2.5-flash-image" | "google/gemini-3.1-flash-image" | "google/gemini-3-pro-image";
+  model?: RenderModel;
 };
 
 type OutputNodeData = {
@@ -1055,12 +1058,14 @@ function RenderNode({ id, data }: NodeProps) {
           <Label className="text-[10px]">Model AI</Label>
           <select
             value={currentModel}
+            aria-label="Model AI"
             onChange={(e) => updateNode(id, { model: e.target.value })}
             className="mt-1 w-full rounded border border-border/60 bg-background px-2 py-1 text-[11px] font-medium outline-none focus:border-amber-500"
           >
             <option value="google/gemini-2.5-flash-image">Gemini 2.5 Flash Image (default)</option>
             <option value="google/gemini-3.1-flash-image">Gemini 3.1 Flash Image</option>
             <option value="google/gemini-3-pro-image">Gemini 3 Pro Image</option>
+            <option value="google/gemini-nano-banana-3">Nano Banana 3</option>
           </select>
         </div>
         <Button

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { RENDER_MODELS, NANO_BANANA_MODEL, renderModelSchema } from "./render-models";
 
 const RENDER_TYPE_PROMPTS: Record<string, string> = {
   exterior:
@@ -13,11 +14,7 @@ const RENDER_TYPE_PROMPTS: Record<string, string> = {
     "Render sebagai ilustrasi cat air arsitektur artistik. Wash warna lembut, garis kontur tinta tipis, tekstur kertas terlihat, akurasi proporsi tetap terjaga, palet warna tenang dan elegan, gaya presentasi konsep arsitek.",
 };
 
-const ALLOWED_MODELS = [
-  "google/gemini-2.5-flash-image",
-  "google/gemini-3.1-flash-image",
-  "google/gemini-3-pro-image",
-] as const;
+const ALLOWED_MODELS = RENDER_MODELS;
 
 const InputSchema = z.object({
   sketchBase64: z.string().min(10),
@@ -26,7 +23,7 @@ const InputSchema = z.object({
   renderType: z.enum(["exterior", "interior", "night", "watercolor"]),
   accuracy: z.number().int().min(1).max(10),
   consistency: z.number().int().min(1).max(10),
-  model: z.enum(ALLOWED_MODELS).optional(),
+  model: renderModelSchema.optional(),
 });
 
 function buildSystemPrompt(
@@ -121,8 +118,13 @@ export const generateRender = createServerFn({ method: "POST" })
       const requestedModel = data.model ?? fallbackModel;
       let modelUsed: (typeof ALLOWED_MODELS)[number] = requestedModel;
       let fallbackFrom: (typeof ALLOWED_MODELS)[number] | null = null;
-      const requestImage = (model: (typeof ALLOWED_MODELS)[number]) =>
-        fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const requestImage = async (model: (typeof ALLOWED_MODELS)[number]) => {
+        if (model === NANO_BANANA_MODEL) {
+          const { renderNanoBanana } = await import("./render-nano-banana.server");
+          const image = await renderNanoBanana(finalPrompt, data.sketchBase64, data.referenceBase64);
+          return Response.json({ choices: [{ message: { images: image ? [{ image_url: { url: image } }] : [] } }] });
+        }
+        return fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
           method: "POST",
           headers: {
             "Lovable-API-Key": LOVABLE_API_KEY,
@@ -134,6 +136,7 @@ export const generateRender = createServerFn({ method: "POST" })
             modalities: ["image", "text"],
           }),
         });
+      };
 
       let aiResp = await requestImage(requestedModel);
       let aiErrorText = aiResp.ok ? "" : await aiResp.text();
@@ -149,6 +152,7 @@ export const generateRender = createServerFn({ method: "POST" })
       if (
         aiResp.status === 403
         && requestedModel !== fallbackModel
+        && requestedModel !== NANO_BANANA_MODEL
         && readErrorType() !== "credit_limit_reached"
       ) {
         fallbackFrom = requestedModel;
@@ -222,7 +226,9 @@ export const generateRender = createServerFn({ method: "POST" })
 
       return { ok: true as const, id: row.id, resultUrl, modelUsed, fallbackFrom };
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
+      const msg = data.model === NANO_BANANA_MODEL
+        ? "Nano Banana 3 belum berhasil menghasilkan render. Coba kembali melalui Execute Render."
+        : e instanceof Error ? e.message : "Unknown error";
       await supabase.from("renders").update({ status: "failed", error: msg }).eq("id", row.id);
       return { ok: false as const, error: msg };
     }
