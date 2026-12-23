@@ -1,5 +1,5 @@
 # Roadmap
 
-- [x] Peta lux seluruh lantai sesuai posisi denah, dengan bukaan dan label ruang.
-- [x] Tiga mode, ringkasan seluruh titik lantai, zoom/reset, dan tampilan ponsel diperiksa tanpa mengubah sketsa akun.
-- [x] Sepuluh tes perhitungan dan posisi denah lulus; pemeriksaan aplikasi tanpa kesalahan.
+- [x] Perapat titik warna peta lux dengan batas kepadatan yang aman.
+- [x] Tampilkan pita dinding dan kusen jendela sesuai ukuran denah.
+- [x] Uji kepadatan, geometri, tiga mode, dan zoom pada tampilan desktop/ponsel.

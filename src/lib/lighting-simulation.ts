@@ -1,6 +1,9 @@
 import { detail3dInputForSketch } from './level-detail-3d';
 import { pointInPolygon } from './floors';
-import { windowVerticalRange } from './windows';
+import { windowVerticalRange, windowPlanGeometry, windowFramePolygons } from './windows';
+import { computeStraightSegments, edgeMaterialForSegment } from './edge-segments';
+import { WALL_THICK_MM, materialForEdgeSegment, wallBandPolygon, windowWallCandidates } from './wall-materials';
+import { curveWallBand, sampleCurveLine } from './curve-wall';
 
 export type SimulationSketch = Omit<Parameters<typeof detail3dInputForSketch>[0], 'levels'> & {
   id: string; title: string; scale: string;
@@ -13,19 +16,38 @@ export type RoomLighting = { id: string; name: string; polygon: { x: number; y: 
 export type LightingPlan = {
   outlines: { x: number; y: number }[][];
   columns: { x: number; y: number }[][];
-  windows: { a: { x: number; y: number }; b: { x: number; y: number } }[];
-  doors: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+  walls: { x: number; y: number }[][];
+  windows: { a: { x: number; y: number }; b: { x: number; y: number }; footprint: { x: number; y: number }[]; frames: { x: number; y: number }[][] }[];
+  doors: { a: { x: number; y: number }; b: { x: number; y: number }; footprint: { x: number; y: number }[] }[];
 };
 /** Keep the sketch's world coordinates and orientation; never center rooms individually. */
 export function lightingFloorPlan(sketch: SimulationSketch, levelId: string): LightingPlan {
-  if (!sketch.levels.some(l => l.id === levelId && l.detail3d)) return { outlines: [], columns: [], windows: [], doors: [] };
+  if (!sketch.levels.some(l => l.id === levelId && l.detail3d)) return { outlines: [], columns: [], walls: [], windows: [], doors: [] };
   const input = detail3dInputForSketch(sketch, levelId, simulationScale(sketch.scale));
   const point = (p: { x: number; y: number }) => ({ x: p.x / input.pxPerMeter, y: p.y / input.pxPerMeter });
   const segment = (s: { a: { x: number; y: number }; b: { x: number; y: number } }) => ({ a: point(s.a), b: point(s.b) });
+  const lines = input.lines ?? [], attrs = input.edgeAttrs ?? {};
+  const levelLines = lines.filter(l => l.levelId === levelId);
+  const candidates = windowWallCandidates(levelLines, attrs);
+  const walls = computeStraightSegments(lines).flatMap(s => {
+    if (s.levelId !== levelId || (lines[s.sourceLineIndex]?.kind ?? 'straight') !== 'straight') return [];
+    const material = materialForEdgeSegment(s, lines, attrs);
+    if (!material) return [];
+    const half = WALL_THICK_MM[material] / 2000 * input.pxPerMeter;
+    return [wallBandPolygon(s, half, half).map(point)];
+  });
+  for (const line of levelLines) {
+    if ((line.kind ?? 'straight') === 'straight') continue;
+    const material = edgeMaterialForSegment(attrs, line);
+    if (material) walls.push(curveWallBand(sampleCurveLine(line), WALL_THICK_MM[material] / 2000 * input.pxPerMeter).map(point));
+  }
+  const footprint = (s: Parameters<typeof windowPlanGeometry>[0]) => (windowPlanGeometry(s, input.pxPerMeter, candidates)?.footprint ?? []).map(point);
   return {
     outlines: [...input.rooms.filter(r => r.points.length >= 3 && !r.name.trim().toLowerCase().startsWith('lahan')).map(r => r.points.map(point)), ...(input.slabs ?? []).flatMap(s => [s.outer.map(point), ...(s.holes ?? []).map(r => r.map(point))])],
     columns: (input.columns ?? []).map(r => r.map(point)),
-    windows: input.windows.map(segment), doors: input.doors.map(segment),
+    walls,
+    windows: input.windows.map(w => ({...segment(w), footprint: footprint(w), frames: windowFramePolygons(w, input.pxPerMeter, candidates).map(r => r.map(point))})),
+    doors: input.doors.map(d => ({...segment(d), footprint: footprint(d)})),
   };
 }
 export function simulationScale(scale: string) { const denominator = Number(scale.split(':')[1]); return Number.isFinite(denominator) && denominator > 0 ? 8000 / denominator : 80; }
@@ -33,8 +55,8 @@ export function luxValue(p: LuxPoint, mode: string) { return mode === 'daylight'
 export function luxSummary(points: LuxPoint[], mode: string, target: number) {
   const values = points.map(p => luxValue(p, mode));
   const average = values.reduce((a,b) => a+b, 0) / (values.length || 1);
-  const min = values.length ? Math.min(...values) : 0;
-  return { average, min, max: values.length ? Math.max(...values) : 0, uniformity: average ? min / average : 0, coverage: values.length ? values.filter(v => v >= target).length / values.length * 100 : 0 };
+  const min = values.length ? values.reduce((a,b) => Math.min(a,b), Infinity) : 0;
+  return { average, min, max: values.length ? values.reduce((a,b) => Math.max(a,b), -Infinity) : 0, uniformity: average ? min / average : 0, coverage: values.length ? values.filter(v => v >= target).length / values.length * 100 : 0 };
 }
 function visible(a: { x: number; y: number }, b: { x: number; y: number }, polygon: { x: number; y: number }[]) {
   return Array.from({length: 12}, (_,i) => (i+0.5)/12).every(t => pointInPolygon({ x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t }, polygon));
@@ -49,8 +71,8 @@ export function simulateLighting(sketch: SimulationSketch, levelId: string, sett
     const polygon = room.points.map(p => ({x:p.x/ppm, y:p.y/ppm}));
     const xs = polygon.map(p=>p.x), ys = polygon.map(p=>p.y);
     const x0 = Math.min(...xs), y0 = Math.min(...ys), width = Math.max(...xs)-x0, height = Math.max(...ys)-y0;
-    // Bound every room to at most 900 regular measurement cells.
-    const step = Math.max(0.5, Math.max(width,height)/30);
+    // Finer measurement cells, bounded to 80 × 80 per room for large plans.
+    const step = Math.max(0.125, Math.max(width,height)/80);
     const samples: {x:number;y:number}[] = [];
     for (let y=y0+step/2; y<y0+height; y+=step) for(let x=x0+step/2; x<x0+width; x+=step) if(pointInPolygon({x,y},polygon)) samples.push({x,y});
     const ceiling = room.ceilingHeightM ?? input.wallHeight;
