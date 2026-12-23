@@ -17,6 +17,7 @@ const PRIVATE_PREFIXES = [
   "/presentasi",
   "/presentasi-kiriman",
   "/model3d",
+  "/simulasi",
   "/jadwal",
 ] as const;
 

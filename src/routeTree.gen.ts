@@ -23,6 +23,7 @@ import { Route as PesanRouteImport } from './routes/pesan'
 import { Route as PresentasiRouteImport } from './routes/presentasi'
 import { Route as PresentasiKirimanRouteImport } from './routes/presentasi-kiriman'
 import { Route as ProjectRouteImport } from './routes/project'
+import { Route as SimulasiRouteImport } from './routes/simulasi'
 import { Route as SketchRouteImport } from './routes/sketch'
 import { Route as JadwalPustakaRouteImport } from './routes/jadwal_.pustaka'
 import { Route as StudioIndexRouteImport } from './routes/studio.index'
@@ -101,6 +102,11 @@ const ProjectRoute = ProjectRouteImport.update({
   path: '/project',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SimulasiRoute = SimulasiRouteImport.update({
+  id: '/simulasi',
+  path: '/simulasi',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SketchRoute = SketchRouteImport.update({
   id: '/sketch',
   path: '/sketch',
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/presentasi': typeof PresentasiRoute
   '/presentasi-kiriman': typeof PresentasiKirimanRoute
   '/project': typeof ProjectRoute
+  '/simulasi': typeof SimulasiRoute
   '/sketch': typeof SketchRoute
   '/jadwal/pustaka': typeof JadwalPustakaRoute
   '/studio/pustaka-prompt': typeof StudioPustakaPromptRoute
@@ -175,6 +182,7 @@ export interface FileRoutesByTo {
   '/presentasi': typeof PresentasiRoute
   '/presentasi-kiriman': typeof PresentasiKirimanRoute
   '/project': typeof ProjectRoute
+  '/simulasi': typeof SimulasiRoute
   '/sketch': typeof SketchRoute
   '/jadwal/pustaka': typeof JadwalPustakaRoute
   '/studio/pustaka-prompt': typeof StudioPustakaPromptRoute
@@ -199,6 +207,7 @@ export interface FileRoutesById {
   '/presentasi': typeof PresentasiRoute
   '/presentasi-kiriman': typeof PresentasiKirimanRoute
   '/project': typeof ProjectRoute
+  '/simulasi': typeof SimulasiRoute
   '/sketch': typeof SketchRoute
   '/jadwal_/pustaka': typeof JadwalPustakaRoute
   '/studio/pustaka-prompt': typeof StudioPustakaPromptRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/presentasi'
     | '/presentasi-kiriman'
     | '/project'
+    | '/simulasi'
     | '/sketch'
     | '/jadwal/pustaka'
     | '/studio/pustaka-prompt'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
     | '/presentasi'
     | '/presentasi-kiriman'
     | '/project'
+    | '/simulasi'
     | '/sketch'
     | '/jadwal/pustaka'
     | '/studio/pustaka-prompt'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/presentasi'
     | '/presentasi-kiriman'
     | '/project'
+    | '/simulasi'
     | '/sketch'
     | '/jadwal_/pustaka'
     | '/studio/pustaka-prompt'
@@ -294,6 +306,7 @@ export interface RootRouteChildren {
   PresentasiRoute: typeof PresentasiRoute
   PresentasiKirimanRoute: typeof PresentasiKirimanRoute
   ProjectRoute: typeof ProjectRoute
+  SimulasiRoute: typeof SimulasiRoute
   SketchRoute: typeof SketchRoute
   JadwalPustakaRoute: typeof JadwalPustakaRoute
   StudioPustakaPromptRoute: typeof StudioPustakaPromptRoute
@@ -403,6 +416,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/simulasi': {
+      id: '/simulasi'
+      path: '/simulasi'
+      fullPath: '/simulasi'
+      preLoaderRoute: typeof SimulasiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sketch': {
       id: '/sketch'
       path: '/sketch'
@@ -470,6 +490,7 @@ const rootRouteChildren: RootRouteChildren = {
   PresentasiRoute: PresentasiRoute,
   PresentasiKirimanRoute: PresentasiKirimanRoute,
   ProjectRoute: ProjectRoute,
+  SimulasiRoute: SimulasiRoute,
   SketchRoute: SketchRoute,
   JadwalPustakaRoute: JadwalPustakaRoute,
   StudioPustakaPromptRoute: StudioPustakaPromptRoute,
