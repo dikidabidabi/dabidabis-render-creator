@@ -10,6 +10,24 @@ export type LightingSettings = { skyLux: number; transmission: number; workplane
 export const DEFAULT_LIGHTING: LightingSettings = { skyLux: 10000, transmission: 0.7, workplane: 0.8, flux: 3000, count: 4, mounting: 2.8, maintenance: 0.8, target: 300 };
 export type LuxPoint = { x: number; y: number; daylight: number; artificial: number };
 export type RoomLighting = { id: string; name: string; polygon: { x: number; y: number }[]; points: LuxPoint[]; fixtures: { x: number; y: number }[]; windows: number; step: number; ceiling: number };
+export type LightingPlan = {
+  outlines: { x: number; y: number }[][];
+  columns: { x: number; y: number }[][];
+  windows: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+  doors: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+};
+/** Keep the sketch's world coordinates and orientation; never center rooms individually. */
+export function lightingFloorPlan(sketch: SimulationSketch, levelId: string): LightingPlan {
+  if (!sketch.levels.some(l => l.id === levelId && l.detail3d)) return { outlines: [], columns: [], windows: [], doors: [] };
+  const input = detail3dInputForSketch(sketch, levelId, simulationScale(sketch.scale));
+  const point = (p: { x: number; y: number }) => ({ x: p.x / input.pxPerMeter, y: p.y / input.pxPerMeter });
+  const segment = (s: { a: { x: number; y: number }; b: { x: number; y: number } }) => ({ a: point(s.a), b: point(s.b) });
+  return {
+    outlines: [...input.rooms.filter(r => r.points.length >= 3 && !r.name.trim().toLowerCase().startsWith('lahan')).map(r => r.points.map(point)), ...(input.slabs ?? []).flatMap(s => [s.outer.map(point), ...(s.holes ?? []).map(r => r.map(point))])],
+    columns: (input.columns ?? []).map(r => r.map(point)),
+    windows: input.windows.map(segment), doors: input.doors.map(segment),
+  };
+}
 export function simulationScale(scale: string) { const denominator = Number(scale.split(':')[1]); return Number.isFinite(denominator) && denominator > 0 ? 8000 / denominator : 80; }
 export function luxValue(p: LuxPoint, mode: string) { return mode === 'daylight' ? p.daylight : mode === 'artificial' ? p.artificial : p.daylight + p.artificial; }
 export function luxSummary(points: LuxPoint[], mode: string, target: number) {

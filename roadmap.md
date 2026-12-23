@@ -1,6 +1,5 @@
 # Roadmap
 
-- [x] Halaman Simulasi terhubung ke semua judul sketsa dan hanya level Detail 3D aktif.
-- [x] Estimasi lux daylighting/artificial/gabungan dengan parameter, peta, dan ringkasan yang transparan.
-- [x] 60 tes lulus; halaman, tiga mode, parameter, peta ponsel, level nonaktif dan akses privat diperiksa tanpa mengubah sketsa akun.
-- [x] Pengguna mengonfirmasi estimasi lux awal, bukan fotometri teknis.
+- [x] Peta lux seluruh lantai sesuai posisi denah, dengan bukaan dan label ruang.
+- [x] Tiga mode, ringkasan seluruh titik lantai, zoom/reset, dan tampilan ponsel diperiksa tanpa mengubah sketsa akun.
+- [x] Sepuluh tes perhitungan dan posisi denah lulus; pemeriksaan aplikasi tanpa kesalahan.
