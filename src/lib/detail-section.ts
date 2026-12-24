@@ -163,7 +163,7 @@ function computeDetailSection(sketch: DetailSectionSketch, cut: DetailSectionCut
       ceilingDimensions.push({ s: (face.s0 + face.s1) / 2, base: floor.base, head: floor.base + face.bottom });
     }
     for (const p of parts) {
-      if (floor.copy > 0 && p.cladingId) continue;
+      if (floor.copy > 0 && (p.cladingId || p.roofId)) continue;
       prisms.push({ ...p, bottom: p.bottom + floor.base, top: p.top + floor.base, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + floor.base, min: p.soffit.min + floor.base } } : {}) });
     }
   });

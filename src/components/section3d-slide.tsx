@@ -16,7 +16,7 @@ import { normalizeExistingLevelM } from "@/lib/existing-level";
 import { sectionSoilPolygons, SECTION_SOIL_COLOR, SECTION_SOIL_OPACITY } from "@/lib/section-soil";
 
 const cache = new Map<string, Section3dRender>();
-const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet", "clading"];
+const SOLID: Detail3dKind[] = ["floor", "slab", "wall", "concrete", "concept", "column", "railing", "ceiling", "ceilingFrame", "stair", "parapet", "clading", "roof"];
 
 /** Tangga sketsa: bidang anak tangga & bordes denah (px) dari level asal ke level tujuan. */
 export type Section3dStair = { id: string; levelId: string; toLevelId: string; surfaces: Section3dStairSurface[] };
@@ -53,7 +53,7 @@ export type Section3dSlideProps = {
 
 type Section3dPalette = (typeof SECTION3D_PALETTE)[keyof typeof SECTION3D_PALETTE];
 const SECTION3D_LEGEND = (palette: Section3dPalette) => [
-  { fill: palette.cut, stroke: palette.edge, text: "Bidang potong (lantai, plat, balok, plafon, dinding, kolom, tangga)", short: "Bidang potong" },
+  { fill: palette.cut, stroke: palette.edge, text: "Bidang potong (lantai, plat, balok, plafon, dinding, kolom, tangga, atap)", short: "Bidang potong" },
   { fill: palette.wall, stroke: palette.edge, text: "Dinding tampak", short: "Dinding" },
   { fill: "#f7f5f0", stroke: palette.edge, text: "Plafon. Ketinggian dan spesifikasi sesuai gambar", short: "Plafon" },
   { fill: palette.floor, stroke: palette.edge, text: "Lantai", short: "Lantai" },
@@ -74,7 +74,7 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
       const beams = section3dBeams(slabs.filter((s) => s.levelId === level.id), grids, pxPerMeter);
       const prisms = clipPrismsToSection([...model.prisms.filter((prism) => prism.kind !== "stair"), ...beams], frame);
       const bases = floors.filter((f) => f.levelId === level.id).map((f) => f.base);
-      return { key: level.id, prisms, bases, faces: sectionCutFaces(prisms, frame) };
+      return { key: level.id, prisms: prisms.filter(p => !p.roofId), bases, faces: sectionCutFaces(prisms.filter(p => !p.roofId), frame) };
     }).filter((part) => part.prisms.length > 0 && part.bases.length > 0);
     // Plafon hanya di Potongan 3D: per salinan lantai, ditutup plat lantai di atasnya
     // (salinan tipikal berikutnya atau level berikutnya).
@@ -106,7 +106,14 @@ export function Section3dSlide({ label, cut, pxPerMeter, levels, slabs, grids, s
         stairParts.set(groupKey, { key: groupKey, prisms, bases: [floor.base], faces: sectionCutFaces(prisms, frame) });
       }
     }
-    const buildingParts = [...parts, ...ceilingParts.values(), ...stairParts.values()];
+    // Atap adalah entitas level, bukan objek berulang pada salinan tipikal.
+    const roofParts = levels.flatMap(level => {
+      const base = floors.find(floor => floor.levelId === level.id)?.base;
+      if (base === undefined) return [];
+      const prisms = clipPrismsToSection(buildLevelDetail3d(level.input).prisms.filter(p => p.roofId), frame);
+      return prisms.length ? [{ key: `${level.id}__atap`, prisms, bases: [base], faces: sectionCutFaces(prisms, frame) }] : [];
+    });
+    const buildingParts = [...parts, ...roofParts, ...ceilingParts.values(), ...stairParts.values()];
     // Siluet potong: kaca & kusen/daun per salinan lantai; masif (lantai/plat/balok/dinding/
     // kolom/plafon/tangga) digabung satu siluet agar tangga menyatu dengan plat seperti poché.
     type Face = ReturnType<typeof sectionCutFaces>[number];

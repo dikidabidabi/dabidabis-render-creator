@@ -18,13 +18,15 @@ import { solidColorForRoomName } from "@/lib/room-color";
 import { section3dStairs, type Section3dStairSurface } from "./detail3d-stairs";
 import { normalizeStairs, stairPlanGeometry } from "./stairs";
 import { cladingPrisms, normalizeClading, type Clading } from "./clading";
+import { roofPrisms } from "./roof-prisms";
+import { normalizeRoofs, type Roof } from "./roofs";
 import { FLOOR_FINISH_THICKNESS_M, FLOOR_THICKNESS_MM, floorSlabElevations, normalizeFloorThicknessMm } from "./floors";
 
 type P = { x: number; y: number };
 type Ring = P[];
 type MultiPolygon = Ring[][];
 
-export type Detail3dKind = "floor" | "slab" | "wall" | "concrete" | "concept" | "glass" | "railing" | "frame" | "door" | "column" | "ceiling" | "ceilingFrame" | "stair" | "parapet" | "clading" | "cladingFrame" | "soil";
+export type Detail3dKind = "floor" | "slab" | "wall" | "concrete" | "concept" | "glass" | "railing" | "frame" | "door" | "column" | "ceiling" | "ceilingFrame" | "stair" | "parapet" | "clading" | "cladingFrame" | "soil" | "roof";
 
 export type Detail3dPrism = {
   kind: Detail3dKind;
@@ -36,6 +38,7 @@ export type Detail3dPrism = {
   /** Dasar miring (pelat tangga): tinggi dasar di titik p = max(min, h0 + grad · ((p − origin) · dir)), meter. */
   soffit?: Detail3dSoffit;
   cladingId?: string;
+  roofId?: string;
   slopes?: { bottom: Detail3dSlope; top: Detail3dSlope };
 };
 
@@ -81,6 +84,7 @@ export type Detail3dInput = {
   upperSlabs?: Array<{ outer: P[]; holes?: P[][]; thicknessMm: number }>;
   /** Clading item 3D tersendiri pada level ini; z relatif muka lantai level. */
   clading?: Clading[];
+  roofs?: Roof[];
 };
 
 export type Detail3dModel = {
@@ -520,6 +524,7 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
     prisms.push(...section3dStairs(stair.surfaces, stair.heightM, ppm));
   }
   prisms.push(...cladingPrisms(input.clading ?? [], ppm, 0));
+  prisms.push(...roofPrisms(input.roofs ?? [], ppm));
   let bounds: Detail3dModel["bounds"] = null;
   for (const prism of prisms) {
     for (const p of prism.outer) {
@@ -532,7 +537,7 @@ export function buildLevelDetail3d(input: Detail3dInput, opts: { capUnderUpper?:
   }
   return {
     prisms,
-    wallHeight,
+    wallHeight: Math.max(wallHeight, ...prisms.filter(p => p.roofId).map(p => p.top)),
     doorHeight,
     sillHeight,
     headHeight,
@@ -579,6 +584,7 @@ type Detail3dSketchLike = {
   structuralGrid?: StructuralGrid;
   structuralGridExtras?: StructuralGrid[];
   clading?: unknown[];
+  roofs?: Roof[];
 };
 
 export function detail3dRoomColor(room: { name: string; color?: string }): string {
@@ -643,6 +649,7 @@ export function detail3dInputForSketch(sketch: Detail3dSketchLike, levelId: stri
     upperFootprint: upperFootprintFor(sketch, levelId, elevations),
     upperSlabThicknessMm,
     upperSlabs: upperSlabs.filter(floor => floor.outer.length >= 3).map(floor => ({ outer: floor.outer, ...(floor.holes ? { holes: floor.holes } : {}), thicknessMm: floor.thicknessMm })),
+    roofs: normalizeRoofs(sketch.roofs, new Set(levels.map(lv => lv.id)), levelId).filter(roof => roof.levelId === levelId),
     clading: normalizeClading(sketch.clading).filter((item) => item.levelId === levelId),
   };
 }
@@ -775,7 +782,7 @@ export function buildFullDetail3d(sketch: Detail3dSketchLike, pxPerMeter: number
       if (opts.hiddenFloorIds?.has(`${lv.id}:${c}`)) continue;
       for (const p of model.prisms) {
         // Clading hanya ada pada level penempatannya, tidak ikut salinan tipikal.
-        if (c > 0 && p.cladingId) continue;
+        if (c > 0 && (p.cladingId || p.roofId)) continue;
         prisms.push({ ...p, bottom: p.bottom + dz, top: p.top + dz, ...(p.soffit ? { soffit: { ...p.soffit, h0: p.soffit.h0 + dz, min: p.soffit.min + dz } } : {}) });
       }
       if (c === 0) for (const w of model.windows) windows.push({ ...w, sill: w.sill + dz, head: w.head + dz });

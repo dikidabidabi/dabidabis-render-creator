@@ -120,6 +120,7 @@ const EXPORT_CATEGORIES: { name: string; kinds: Detail3dMesh["kind"][] }[] = [
   { name: "Dinding", kinds: ["wall", "concrete", "concept"] },
   { name: "Parapet", kinds: ["parapet"] },
   { name: "Kolom", kinds: ["column"] },
+  { name: "Atap", kinds: ["roof"] },
   { name: "Tangga", kinds: ["stair"] },
   { name: "Pintu", kinds: ["door"] },
   { name: "Kaca", kinds: ["glass"] },
@@ -250,7 +251,7 @@ export function LevelDetail3dBox({ levelName, input, model: prebuilt, title, onW
     const m = buildLevelDetail3d(stableInput);
     return showCeiling ? { ...m, prisms: [...m.prisms, ...detail3dCeilings(stableInput)] } : m;
   }, [stableInput, showCeiling]);
-  const modelKey = prebuilt ? JSON.stringify(prebuilt.prisms.length) + JSON.stringify(prebuilt.bounds) + JSON.stringify(prebuilt.windows) + JSON.stringify(prebuilt.doors) + JSON.stringify(prebuilt.rooms) + JSON.stringify(prebuilt.prisms.map(p => p.color ?? "")) + prebuilt.prisms.reduce((a, p) => a + p.top + p.bottom + p.outer.length + (p.outer[0]?.x ?? 0) + (p.outer[0]?.y ?? 0), 0) : "";
+  const modelKey = prebuilt ? JSON.stringify(prebuilt.prisms.length) + JSON.stringify(prebuilt.bounds) + JSON.stringify(prebuilt.windows) + JSON.stringify(prebuilt.doors) + JSON.stringify(prebuilt.rooms) + JSON.stringify(prebuilt.prisms.map(p => p.color ?? "")) + JSON.stringify(prebuilt.prisms.filter(p => p.roofId)) + prebuilt.prisms.reduce((a, p) => a + p.top + p.bottom + p.outer.length + (p.outer[0]?.x ?? 0) + (p.outer[0]?.y ?? 0), 0) : "";
   if (prebuilt && (!stableModelRef.current || stableModelRef.current.key !== modelKey)) stableModelRef.current = { key: modelKey, model: prebuilt };
   const rawModel = (prebuilt ? stableModelRef.current?.model : built) ?? buildLevelDetail3d(input ?? { pxPerMeter: 80, levelId: "", lines: [], rooms: [], doors: [], windows: [], wallHeight: 4 });
   const previewModel = useMemo(() => cladingPreview ? { ...rawModel, prisms: [...rawModel.prisms.filter(p => !p.cladingId), ...cladingPrisms(cladingPreview, cladingPpm, 0)] } : rawModel, [cladingPreview, cladingPpm, rawModel]);
