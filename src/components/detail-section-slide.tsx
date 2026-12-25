@@ -1,9 +1,11 @@
 import { useId, useMemo } from "react";
 import { buildDetailSection, detailSectionHatch, detailSectionElevation, formatSectionElevation, type DetailSectionCut, type DetailSectionSketch } from "@/lib/detail-section";
+import { sectionWallPlaster, SECTION_WALL_HATCH_STROKE } from "@/lib/section-wall-plaster";
 
 export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch: DetailSectionSketch; cut: DetailSectionCut; ppm: number; width: number; height: number }) {
   const id = useId().replace(/:/g, "");
   const data = useMemo(() => buildDetailSection(sketch, cut, ppm), [sketch, cut, ppm]);
+  const plaster = useMemo(() => sectionWallPlaster(data?.groups.find(group => group.kind === "wall")?.polygons ?? []), [data]);
   if (!data) return null;
   const w = width, h = height;
   const scale = Math.min((w - 190) / Math.max(0.1, data.maxS - data.minS), (h - 100) / Math.max(0.1, data.maxH - data.minH));
@@ -72,7 +74,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
   const orderedGroups = [...data.groups].sort((a, b) => layerRank(a.kind) - layerRank(b.kind));
   return <svg data-detail-section="true" aria-label={`Detail potongan ${cut.label ?? ""}`} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" className="detail-section-drawing">
     <defs>
-      <pattern id={`${id}-wall`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V7 M3 0V7" stroke="var(--detail-opening-ink)" strokeWidth={0.3} /></pattern>
+      <pattern id={`${id}-wall`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V7 M3 0V7" stroke="var(--detail-opening-ink)" strokeWidth={SECTION_WALL_HATCH_STROKE} /></pattern>
       <pattern id={`${id}-concrete`} width={7} height={7} patternUnits="userSpaceOnUse"><rect width={7} height={7} fill="var(--detail-concrete-fill)" /><g fill="var(--detail-opening-ink)" opacity={0.28}><circle cx={1.6} cy={1.7} r={0.3} /><circle cx={5.2} cy={5.1} r={0.24} /><circle cx={5.5} cy={1.5} r={0.16} /><circle cx={1.8} cy={5.4} r={0.16} /></g></pattern>
       <pattern id={`${id}-finish`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="var(--detail-opening-ink)" strokeWidth={0.3} /></pattern>
       <pattern id={`${id}-soil`} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={8} height={8} fill="#8b5e3c" opacity={0.08} /><path d="M0 0V8 M4 0V8" stroke="#8b5e3c" strokeWidth={0.45} opacity={0.65} /></pattern>
@@ -84,7 +86,7 @@ export function DetailSectionSlide({ sketch, cut, ppm, width, height }: { sketch
     {orderedGroups.map(group => {
       const hatch = detailSectionHatch(group.kind);
       const fill = hatch ? `url(#${id}-${hatch})` : group.kind === "cladingFrame" || group.kind === "ceilingFrame" ? "var(--detail-opening-ink)" : "var(--detail-opening-fill)";
-      return <path key={group.kind} data-section-material={group.kind} d={path(group.polygons)} fill={fill} fillRule="evenodd" stroke="var(--detail-opening-ink)" strokeWidth={span * (hatch ? 0.001 : group.kind === "cladingFrame" ? 0.00025 : 0.0005)} />;
+      return <g key={group.kind}><path data-section-material={group.kind} d={path(group.polygons)} fill={fill} fillRule="evenodd" stroke="var(--detail-opening-ink)" strokeWidth={span * (hatch ? 0.001 : group.kind === "cladingFrame" ? 0.00025 : 0.0005)} />{group.kind === "wall" && <path data-testid="Garis plesteran dinding" data-section-plaster-mm="15" d={path(plaster)} fill="none" stroke="var(--detail-opening-ink)" strokeWidth={SECTION_WALL_HATCH_STROKE} />}</g>;
     })}
     <g data-section-level-lines="true" stroke="var(--architectural-grid-ink)" strokeWidth={Math.max(span * 0.00028, 0.12)} fill="none">{data.floors.map(floor => <line key={floor.key} x1={x(data.buildingMaxS)} x2={x(data.buildingMinS)} y1={y(floor.base)} y2={y(floor.base)} strokeDasharray="7 4" />)}</g>
     <g stroke="var(--architectural-grid-ink)" fill="var(--detail-opening-fill)" strokeWidth={Math.max(span * 0.00028, 0.12)}>{data.grids.map(hit => <g key={hit.key}>
