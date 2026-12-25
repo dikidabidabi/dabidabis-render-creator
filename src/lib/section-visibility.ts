@@ -4,7 +4,7 @@ import { detail3dVerticalSeams, detail3dVisibleVerticalSegments } from "./detail
 
 type Vertex = { s: number; h: number; d: number };
 export type SectionVisibleLine = { a: { s: number; h: number }; b: { s: number; h: number } };
-type Shield = { a: Vertex; b: Vertex; top: number; t0: number; t1: number };
+type Shield = { a: Vertex; b: Vertex; top: number; t0: number; t1: number; kind: Detail3dPrism["kind"] };
 const EPS = 1e-6;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -12,7 +12,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * Transparent glazing is not an occluder; solid side surfaces hide rear edges, including
  * their own back edges. Openings remain open because the model already cuts wall prisms. */
 export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFrame): SectionVisibleLine[] {
-  const edges: Array<{ a: Vertex; b: Vertex }> = [];
+  const edges: Array<{ a: Vertex; b: Vertex; kind: Detail3dPrism["kind"] }> = [];
   const shields: Shield[] = [];
   const seams = detail3dVerticalSeams(prisms);
   for (const prism of prisms) for (const ring of [prism.outer, ...prism.holes]) {
@@ -22,11 +22,11 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
       const a = { ...sectionCoords(frame, p), h: detail3dBottomAt(prism, p) };
       const b = { ...sectionCoords(frame, q), h: detail3dBottomAt(prism, q) };
       const t0 = detail3dTopAt(prism, p), t1 = detail3dTopAt(prism, q);
-      edges.push({ a, b }, { a: { ...a, h: t0 }, b: { ...b, h: t1 } });
+      edges.push({ a, b, kind: prism.kind }, { a: { ...a, h: t0 }, b: { ...b, h: t1 }, kind: prism.kind });
       for (const [bottom, top] of detail3dVisibleVerticalSegments(seams, prism.kind, p.x, p.y, a.h, t0)) {
-        edges.push({ a: { ...a, h: bottom }, b: { ...a, h: top } });
+        edges.push({ a: { ...a, h: bottom }, b: { ...a, h: top }, kind: prism.kind });
       }
-      if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: Math.max(t0, t1), t0, t1 } : { a: b, b: a, top: Math.max(t0, t1), t0: t1, t1: t0 });
+      if (prism.kind !== "glass" && Math.abs(a.s - b.s) > EPS) shields.push(a.s < b.s ? { a, b, top: Math.max(t0, t1), t0, t1, kind: prism.kind } : { a: b, b: a, top: Math.max(t0, t1), t0: t1, t1: t0, kind: prism.kind });
     });
   }
   // Broadphase: bucket shields along s so each edge only tests nearby occluders.
@@ -79,7 +79,25 @@ export function sectionVisibleLines(prisms: Detail3dPrism[], frame: Section3dFra
         const front = shieldAt(shield, mid.s);
         return mid.h >= front.h - EPS && mid.h <= front.top + EPS && mid.d > front.d + EPS;
       });
-      if (!hidden) visible.push({ a: at(t0), b: at(t1) });
+      // At a jamb/rail junction, coplanar frame faces cover both sides of
+      // an internal edge. Keep only the outer contour and opening contours.
+      // Depth checks preserve separate frames behind one another.
+      let frameSeam = false;
+      if (!hidden && edge.kind === "frame") {
+        const ds = edge.b.s - edge.a.s, dh = edge.b.h - edge.a.h;
+        const length = Math.hypot(ds, dh), probe = EPS * 10;
+        const covered = (side: number) => {
+          const s = mid.s - side * dh / length * probe;
+          const h = mid.h + side * ds / length * probe;
+          return relevant.some(shield => {
+            if (shield.kind !== "frame" || s < shield.a.s || s > shield.b.s) return false;
+            const front = shieldAt(shield, s);
+            return h >= front.h && h <= front.top && front.d <= mid.d + EPS;
+          });
+        };
+        frameSeam = covered(-1) && covered(1);
+      }
+      if (!hidden && !frameSeam) visible.push({ a: at(t0), b: at(t1) });
     }
   }
   // Merge collinear overlapping segments, so shared slab/wall/frame edges draw once.
