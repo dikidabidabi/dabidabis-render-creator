@@ -39,6 +39,8 @@ export type Detail3dPrism = {
   soffit?: Detail3dSoffit;
   cladingId?: string;
   roofId?: string;
+  /** Gable end planes are closed by their inward wall, not by roof-coloured caps. */
+  roofOpenEnds?: Array<{ a: P; b: P }>;
   slopes?: { bottom: Detail3dSlope; top: Detail3dSlope };
 };
 

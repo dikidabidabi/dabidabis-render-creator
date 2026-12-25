@@ -77,6 +77,7 @@ import {
   genRoofId,
   normalizeRoofs,
   roofFootprint,
+  moveRoofPoint,
   roofGeom,
   roofPlanGeometry,
   roofRidgeHeightOf,
@@ -2922,6 +2923,9 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
   const [roofWidthInput, setRoofWidthInput] = useState<string>(String(DEFAULT_ROOF_WIDTH_M));
   const [roofSelectedId, setRoofSelectedId] = useState<string | null>(null);
   const [roofVertexDrag, setRoofVertexDrag] = useState<{ id: string; idx: number } | null>(null);
+  const [roofPointSelection, setRoofPointSelection] = useState<{ id: string; idx: number } | null>(null);
+  const [roofDxMm, setRoofDxMm] = useState("0");
+  const [roofDyMm, setRoofDyMm] = useState("0");
   const roofHeightM = Math.max(0, Number(roofHeightInput) || 0);
   const roofSlopeDeg = Math.min(80, Math.max(3, Number(roofSlopeInput) || DEFAULT_ROOF_SLOPE_DEG));
   const roofWidthM = Math.max(0.5, Number(roofWidthInput) || DEFAULT_ROOF_WIDTH_M);
@@ -6603,10 +6607,10 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
           }
           // Handle titik pada GARIS TENGAH (acuan edit) — hanya atap level aktif
           if (tool === "atap" && (roofSub === "geser" || roofSub === "addpt") && geo) {
-            for (const p of geo.spine) {
+            for (const [idx, p] of geo.spine.entries()) {
               ctx.beginPath();
               ctx.arc(p.x, p.y, 4.5 / view.s, 0, Math.PI * 2);
-              ctx.fillStyle = "#fff";
+              ctx.fillStyle = roofPointSelection?.id === rf.id && roofPointSelection.idx === idx ? "#22d3ee" : "#fff";
               ctx.fill();
               ctx.lineWidth = 1.6 / view.s;
               ctx.strokeStyle = "#e85d3a";
@@ -7848,7 +7852,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       drawAxisPath([drawing.a, drawing.b], "rgba(63,63,70,0.55)", [], Math.max(2, wpx));
       drawAxisPath([drawing.a, drawing.b], "rgba(250,250,250,0.9)", [6, 6], 1.0);
     }
-  }, [size, lines, drawing, hover, layers, tool, sketch.clading, object3dDraft, object3dMode, cladingPlanMode, cladingPointSelection, cladingMarquee, cladingActiveId, lineKind, pendingCurve, polyDraft, pxPerMeter, isLineLocked, view, editHover, addPointPreview, levels, activeLvlId, editMode, sketch.geo, sketch.sectionCuts, sketch.edgeAttrs, sketch.doors, sketch.windows, sketch.circles, sketch.floors, sketch.parkingAreas, sketch.ramps, sketch.stairs, sketch.imageReferences, sketch.axes, sketch.roads, sketch.illustrations, sketch.illustrationLayer, iluDraft, iluKind, iluColor, iluText, iluStrokeArrowDashed, iluStrokeArrow, iluStrokeCircleDashed, iluCircleFillAlpha, iluZoneHatch, iluNodeSize, iluSub, aksisDraft, aksisSub, jalanDraft, jalanSub, jalanWidthM, jalanOffsetEnabled, parkingStallsActive, parkingDiffableInfo, parkingDraft, parkingSubTool, floorDraft, floorMode, floorEditSub, floorVertexDrag, floorVoidDraft, doorDraft, doorLeaves, doorType, doorSlideDirection, doorFoldingSideMode, doorFoldingSide, doorFoldingLeafCount, doorWidthCm, doorEditMode, selectedDoorId, windowDraft, windowLeaves, windowWidthCm, windowKind, windowDividerSpacingCm, windowEndToleranceCm, windowEditMode, selectedWindowId, tileTick, imageTick, onTileLoad, grid, clipDraft, colMarquee, gridEditMode, primaryGrid, gridExtras, editGridIdx, circleDraft, mmGridRotRad, mmPivot, hasMmPivot, structGridRotRad, moveSel, moveMarquee, pickMarquee, pickMaterial, selectedEditVertices, selectedFloorEditVertices, editVertexMarquee, floorVertexMarquee, sectionSub, sectionEndpointDrag, rampDraft, rampSub, rampSelectedId, pinMoveMode, pinDrag, sketch.roofs, roofSub, roofSelectedId, roofKind, stairKind, stairSub, stairSelectedId, stairWidthM, stairSteps, stairLanding, stairOffsetM, stairInnerRadiusM, stairRotationDeg, freeStairDraft, stairOffsetSide, imageReferenceSelectedId, imageReferenceSub, imageCalibrationPoints]);
+  }, [size, lines, drawing, hover, layers, tool, sketch.clading, object3dDraft, object3dMode, cladingPlanMode, cladingPointSelection, cladingMarquee, cladingActiveId, lineKind, pendingCurve, polyDraft, pxPerMeter, isLineLocked, view, editHover, addPointPreview, levels, activeLvlId, editMode, sketch.geo, sketch.sectionCuts, sketch.edgeAttrs, sketch.doors, sketch.windows, sketch.circles, sketch.floors, sketch.parkingAreas, sketch.ramps, sketch.stairs, sketch.imageReferences, sketch.axes, sketch.roads, sketch.illustrations, sketch.illustrationLayer, iluDraft, iluKind, iluColor, iluText, iluStrokeArrowDashed, iluStrokeArrow, iluStrokeCircleDashed, iluCircleFillAlpha, iluZoneHatch, iluNodeSize, iluSub, aksisDraft, aksisSub, jalanDraft, jalanSub, jalanWidthM, jalanOffsetEnabled, parkingStallsActive, parkingDiffableInfo, parkingDraft, parkingSubTool, floorDraft, floorMode, floorEditSub, floorVertexDrag, floorVoidDraft, doorDraft, doorLeaves, doorType, doorSlideDirection, doorFoldingSideMode, doorFoldingSide, doorFoldingLeafCount, doorWidthCm, doorEditMode, selectedDoorId, windowDraft, windowLeaves, windowWidthCm, windowKind, windowDividerSpacingCm, windowEndToleranceCm, windowEditMode, selectedWindowId, tileTick, imageTick, onTileLoad, grid, clipDraft, colMarquee, gridEditMode, primaryGrid, gridExtras, editGridIdx, circleDraft, mmGridRotRad, mmPivot, hasMmPivot, structGridRotRad, moveSel, moveMarquee, pickMarquee, pickMaterial, selectedEditVertices, selectedFloorEditVertices, editVertexMarquee, floorVertexMarquee, sectionSub, sectionEndpointDrag, rampDraft, rampSub, rampSelectedId, pinMoveMode, pinDrag, sketch.roofs, roofSub, roofSelectedId, roofPointSelection, roofKind, stairKind, stairSub, stairSelectedId, stairWidthM, stairSteps, stairLanding, stairOffsetM, stairInnerRadiusM, stairRotationDeg, freeStairDraft, stairOffsetSide, imageReferenceSelectedId, imageReferenceSub, imageCalibrationPoints]);
 
 
   const getScreenPos = (e: React.PointerEvent): Point => {
@@ -9468,6 +9472,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
               // Pastikan atap sudah berbasis spine sebelum digeser
               if (!rf.spine) writeSpine(rf, sp);
               setRoofSelectedId(rf.id);
+              setRoofPointSelection({ id: rf.id, idx: k });
               setRoofVertexDrag({ id: rf.id, idx: k });
               return;
             }
@@ -9479,6 +9484,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
           if (pointInPolygon(rawWp, fpOf(rf))) {
             const g = roofGeom(rf, pxPerMeter);
             setRoofSelectedId(rf.id);
+            setRoofPointSelection(null);
             setRoofKind(rf.kind);
             setRoofHeightInput(String(rf.baseHeightM));
             setRoofSlopeInput(String(rf.slopeDeg));
@@ -11134,12 +11140,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
       onChange({
         roofs: (sketch.roofs ?? []).map((r) => {
           if (r.id !== rd.id) return r;
-          const g = roofGeom(r, pxPerMeter);
-          const spine = (r.spine ?? g?.spine ?? []).slice();
-          if (rd.idx < spine.length) spine[rd.idx] = newPos;
-          const widthM = r.widthM ?? (g ? (g.halfPx * 2) / pxPerMeter : roofWidthM);
-          const next: Roof = { ...r, spine, widthM };
-          return { ...next, points: roofFootprint(next, pxPerMeter) };
+          return moveRoofPoint(r, rd.idx, newPos, pxPerMeter);
         }),
       });
       return;
@@ -13974,12 +13975,33 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
                   size="sm"
                   variant={roofSub === k ? "default" : "outline"}
                   className="px-1 text-[11px]"
-                  onClick={() => { setRoofSub(k); setDrawing(null); setRoofVertexDrag(null); }}
+                  onClick={() => { setRoofSub(k); setDrawing(null); setRoofVertexDrag(null); setRoofPointSelection(null); }}
                 >
                   {label}
                 </Button>
               ))}
             </div>
+            {roofSub === "geser" && <div className="space-y-2 rounded-md border border-border/40 p-2">
+              <div className="text-[11px] text-muted-foreground">Geser Numerik (mm) · {roofPointSelection ? `Titik ${roofPointSelection.idx + 1} dipilih` : "Pilih titik dulu"}</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><Label htmlFor="roof-dx" className="text-[11px]">ΔX</Label><Input id="roof-dx" aria-label="Geser titik atap X (mm)" value={roofDxMm} onChange={e => setRoofDxMm(e.target.value)} className="h-8" /></div>
+                <div><Label htmlFor="roof-dy" className="text-[11px]">ΔY</Label><Input id="roof-dy" aria-label="Geser titik atap Y (mm)" value={roofDyMm} onChange={e => setRoofDyMm(e.target.value)} className="h-8" /></div>
+              </div>
+              <Button size="sm" disabled={!roofPointSelection} onClick={() => {
+                if (!roofPointSelection) return;
+                const dx = Number(roofDxMm.replace(",", ".")), dy = Number(roofDyMm.replace(",", "."));
+                if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) { toast.error("Isi ΔX atau ΔY dengan angka yang valid"); return; }
+                const roof = (sketch.roofs ?? []).find(r => r.id === roofPointSelection.id && (!activeLvlId || r.levelId === activeLvlId));
+                const point = roof && roofGeom(roof, pxPerMeter)?.spine[roofPointSelection.idx];
+                if (!roof || !point) return;
+                const next = moveRoofPoint(roof, roofPointSelection.idx, { x: point.x + dx / 1000 * pxPerMeter, y: point.y + dy / 1000 * pxPerMeter }, pxPerMeter);
+                if (next === roof) { toast.error("Titik atap tidak boleh berhimpit"); return; }
+                pushHistory();
+                onChange({ roofs: (sketch.roofs ?? []).map(r => r.id === roof.id ? next : r) });
+              }}>Apply Geser</Button>
+              <Button size="sm" variant="outline" disabled={!roofPointSelection} onClick={() => setRoofPointSelection(null)}>Reset Pilih</Button>
+              <p className="text-[10px] text-muted-foreground">Titik terpilih berwarna cyan. Positif ΔX = kanan, positif ΔY = bawah; angka negatif untuk arah sebaliknya.</p>
+            </div>}
             <div className="space-y-1">
               <Label className="text-[11px]">Lebar atap (m) — offset dari garis tengah</Label>
               <Input

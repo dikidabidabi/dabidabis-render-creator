@@ -220,6 +220,16 @@ export function roofFootprint(roof: Roof, pxPerMeter: number): Point[] {
   return g ? g.footprint : (roof.points ?? []);
 }
 
+/** Move one spine point in sketch coordinates; widths and heights stay in metres. */
+export function moveRoofPoint(roof: Roof, index: number, point: Point, pxPerMeter: number): Roof {
+  const g = roofGeom(roof, pxPerMeter);
+  if (!g || !g.spine[index] || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return roof;
+  const spine = g.spine.map((p, i) => i === index ? { ...point } : p);
+  if (spine.some((p, i) => i > 0 && Math.hypot(p.x - spine[i - 1]!.x, p.y - spine[i - 1]!.y) < 1e-6)) return roof;
+  const next = { ...roof, spine, widthM: roof.widthM ?? g.halfPx * 2 / pxPerMeter };
+  return { ...next, points: roofFootprint(next, pxPerMeter) };
+}
+
 /** Garis bantu gambar plan 2D: bubungan (polyline) + jurai ujung. */
 export function roofPlanGeometry(
   roof: Roof,

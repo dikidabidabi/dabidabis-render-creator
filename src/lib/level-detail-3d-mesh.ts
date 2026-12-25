@@ -59,6 +59,22 @@ export function detail3dPrismGeometry(prism: Detail3dPrism, cx: number, cy: numb
     pos.needsUpdate = true;
     geo.computeVertexNormals();
   }
+  if (prism.kind === "roof" && prism.roofOpenEnds?.length) {
+    const pos = geo.getAttribute("position");
+    const kept: number[] = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      const cap = prism.roofOpenEnds.some(({ a, b }) => {
+        const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+        return length > 1e-6 && [i, i + 1, i + 2].every(k => Math.abs(dx * (pos.getZ(k) + cy - a.y) - dy * (pos.getX(k) + cx - a.x)) / length < 1e-5);
+      });
+      if (!cap) for (let k = i; k < i + 3; k++) kept.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+    }
+    geo.dispose();
+    const open = new THREE.BufferGeometry();
+    open.setAttribute("position", new THREE.Float32BufferAttribute(kept, 3));
+    open.computeVertexNormals();
+    return open;
+  }
   return geo;
 }
 
