@@ -141,6 +141,7 @@ import { CladingTool, type CladingPlanMode, type CladingPointSelection } from "@
 import { addCladingPoint, createObject3d, boxOutline, DEFAULT_CLADING_COLOR, editCladingPoint, mergeClading, normalizeClading, type Clading } from "@/lib/clading";
 import { moveCladingPoints, pasteClading, syncCladingInstances, type CladingClipboard } from "@/lib/clading-ops";
 import { object3dMaterialToken } from "@/lib/object3d-material";
+import { scaleSketchObjects } from "@/lib/sketch-scale-objects";
 import { normalizeCompetitionPanels, type CompetitionPanelSettings } from "@/lib/competition-panels";
 import { drawOsmTiles, nominatimSearch, worldToGeo, type Geo, DEFAULT_GEO } from "@/lib/geo";
 import { takePendingTenderExec } from "@/lib/tender-exec";
@@ -3687,6 +3688,7 @@ function SketchEditor({ sketch, onChange, fullscreen, onExitFullscreen, mode = "
 
     onChange({
       lines: nextLines,
+      ...scaleSketchObjects(sketch, k),
       layers: nextLayers,
       floors: nextFloors,
       doors: nextDoors,
